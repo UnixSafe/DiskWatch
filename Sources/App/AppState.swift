@@ -16,6 +16,11 @@ final class AppState: ObservableObject {
     @Published private(set) var isScanning = false
     @Published private(set) var scanProgress: Double = 0
     @Published private(set) var notificationsWorking = true
+    @Published private(set) var isCleaning = false
+    @Published private(set) var cleanupProgress: Double = 0
+    @Published private(set) var cleanupStopping = false
+    @Published private(set) var lastCleanup: CleanupRecord?
+    @Published private(set) var cleanupPreview: CleanupReport?
 
     @Published var config = Config() {
         didSet { onConfigChange(from: oldValue) }
@@ -24,12 +29,28 @@ final class AppState: ObservableObject {
     private let store = Store()
     private let notifier = Notifier()
     private var scanner = FolderScanner()
+    private var cleaner = Cleaner()
     private var state = AlertState()
     private var folders = FolderStore()
 
     private var sampleTimer: Timer?
     private var scanTimer: Timer?
+    private var firstCleanupTimer: Timer?
     private var suppressPersist = false
+
+    private var startedAt = Date()
+    /// Fin du dernier passage réel, même interrompu ou vide : sans elle, un passage
+    /// arrêté à la main reprendrait au relevé suivant, cinq minutes plus tard.
+    private var lastCleanupAttempt: Date?
+
+    /// Au démarrage de session la machine charge ses applications : le premier
+    /// nettoyage attend deux minutes plutôt que de s'ajouter à la rafale.
+    private static let firstCleanupDelay: TimeInterval = 120
+    /// Entre deux nettoyages d'urgence, une heure : le disque peut rester bas
+    /// longtemps sans que relancer le même passage n'y change rien.
+    private static let urgentCleanupGap: TimeInterval = 3600
+    /// En deçà, un nettoyage automatique ne vaut pas une notification.
+    private static let notifiableCleanup: Int64 = 1_000_000_000
 
     var severity: Severity {
         Severity.of(freeGo: Fmt.go(trend.free), thresholds: config.sortedThresholds)
@@ -38,18 +59,25 @@ final class AppState: ObservableObject {
     // MARK: Démarrage
 
     func start() {
+        startedAt = Date()
         suppressPersist = true
         config = store.loadConfig()
         suppressPersist = false
 
         state = store.loadState()
         history = store.pruneHistory(retentionDays: config.historyRetentionDays)
+        lastCleanup = store.pruneCleanups(retentionDays: config.historyRetentionDays).max { $0.t < $1.t }
         folders = store.loadFolders()
         refreshRows()
         notifier.setup()
 
         takeSample()
         scheduleTimers()
+        // Le relevé ci-dessus tombe dans le délai de grâce ; ce rendez-vous
+        // déclenche le premier passage une fois celui-ci écoulé.
+        firstCleanupTimer = Timer.scheduledTimer(withTimeInterval: Self.firstCleanupDelay, repeats: false) { [weak self] _ in
+            Task { @MainActor in self?.autoCleanIfDue() }
+        }
 
         let stale = folders.current.map {
             Date().timeIntervalSince($0.date) > Double(config.scanIntervalHours) * 3600
@@ -60,7 +88,9 @@ final class AppState: ObservableObject {
     func shutdown() {
         sampleTimer?.invalidate()
         scanTimer?.invalidate()
+        firstCleanupTimer?.invalidate()
         scanner.cancel()
+        cleaner.cancel()
     }
 
     private func onConfigChange(from old: Config) {
@@ -99,6 +129,7 @@ final class AppState: ObservableObject {
         store.append(sample)
         trend = Analyzer.trend(history)
         evaluateSpaceAlerts()
+        autoCleanIfDue()
     }
 
     /// Historique restreint à une fenêtre, pour le graphique.
@@ -152,6 +183,128 @@ final class AppState: ObservableObject {
         previousScan = folders.previous?.date
     }
 
+    // MARK: Nettoyage
+
+    /// Passage réel. `auto` distingue un déclenchement de l'application d'un clic ;
+    /// `urgent` abaisse l'âge minimal des caches (voir `Cleaner`).
+    func clean(auto: Bool = false, urgent: Bool = false) {
+        runCleanup(dryRun: false, auto: auto, urgent: urgent)
+    }
+
+    /// Même parcours qu'un passage réel, sans rien supprimer. Le résultat arrive
+    /// dans `cleanupPreview`.
+    func previewCleanup() {
+        runCleanup(dryRun: true, auto: false, urgent: false)
+    }
+
+    /// L'arrêt est pris en compte entre deux entrées, pas instantanément : le temps
+    /// de finir la suppression en cours, l'interface affiche « Arrêt… ».
+    func cancelCleanup() {
+        guard isCleaning else { return }
+        cleanupStopping = true
+        cleaner.cancel()
+    }
+
+    private func runCleanup(dryRun: Bool, auto: Bool, urgent: Bool) {
+        guard !isCleaning else { return }
+        isCleaning = true
+        cleanupStopping = false
+        cleanupProgress = 0
+        let cleaner = Cleaner()
+        self.cleaner = cleaner
+        let config = self.config
+
+        Task.detached(priority: .utility) {
+            let report = cleaner.run(config: config, urgent: urgent, dryRun: dryRun, auto: auto) { fraction in
+                Task { @MainActor [weak self] in
+                    // Une mise à jour tardive ne doit pas rallumer la barre d'un passage terminé.
+                    guard let self, self.isCleaning else { return }
+                    self.cleanupProgress = fraction
+                }
+            }
+            await MainActor.run { [weak self] in
+                self?.finishCleanup(report)
+            }
+        }
+    }
+
+    private func finishCleanup(_ report: CleanupReport) {
+        isCleaning = false
+        cleanupStopping = false
+        cleanupProgress = 0
+
+        if report.dryRun {
+            // Un aperçu interrompu est partiel : mieux vaut n'en rien montrer.
+            if report.status != .cancelled { cleanupPreview = report }
+            return
+        }
+
+        cleanupPreview = nil
+        lastCleanupAttempt = Date()
+        // Un passage abandonné n'a rien fait, et un passage interrompu avant la
+        // première suppression non plus : ni l'un ni l'autre ne mérite une ligne.
+        if report.status == .completed || (report.status == .cancelled && report.itemCount > 0) {
+            let record = report.record
+            store.appendCleanup(record)
+            lastCleanup = record
+        }
+        takeSample()
+        notifyCleanup(report)
+    }
+
+    private func notifyCleanup(_ r: CleanupReport) {
+        let freed = r.totalBytes
+        // Un passage automatique ne dérange que s'il a vraiment servi.
+        if r.auto && freed < Self.notifiableCleanup { return }
+
+        if r.status == .aborted {
+            notify("Nettoyage impossible", r.errors.first ?? "Aucune suppression n'a eu lieu.")
+            return
+        }
+        let title = r.status == .cancelled ? "Nettoyage interrompu"
+            : r.urgent ? "Nettoyage d'urgence"
+            : r.auto ? "Nettoyage automatique" : "Nettoyage terminé"
+
+        var body: String
+        if freed > 0 {
+            let top = r.rulesByBytes.prefix(2).map { "\($0.rule.label) \(Fmt.bytes($0.bytes))" }
+            body = "\(Fmt.bytes(freed)) libérés — \(top.joined(separator: ", ")). Il reste \(Fmt.size(trend.free))."
+        } else {
+            body = "Rien à nettoyer."
+        }
+        let errors = r.errors.count + r.errorOverflow
+        if errors > 0 { body += " \(errors) erreur\(errors > 1 ? "s" : "")." }
+        notify(title, body)
+    }
+
+    /// Dernière trace d'un passage : le plus tardif de la fin du dernier passage
+    /// réel et de la date de son enregistrement.
+    private var cleanupReference: Date? {
+        [lastCleanup?.date, lastCleanupAttempt].compactMap { $0 }.max()
+    }
+
+    private var canCleanAutomatically: Bool {
+        config.cleanupEnabled && !isCleaning && CleanupRule.allCases.contains { config.isEnabled($0) }
+    }
+
+    private func autoCleanIfDue() {
+        guard canCleanAutomatically,
+              Date().timeIntervalSince(startedAt) >= Self.firstCleanupDelay else { return }
+        if let last = cleanupReference,
+           Date().timeIntervalSince(last) < Double(config.cleanupIntervalHours) * 3600 { return }
+        clean(auto: true, urgent: false)
+    }
+
+    /// Appelé quand un seuil vient d'être franchi ou qu'une chute rapide est
+    /// signalée : c'est le moment où quelques Go comptent, on n'attend pas la
+    /// prochaine échéance.
+    private func urgentCleanIfAllowed() {
+        guard config.cleanOnLowSpace, canCleanAutomatically else { return }
+        if let last = cleanupReference,
+           Date().timeIntervalSince(last) < Self.urgentCleanupGap { return }
+        clean(auto: true, urgent: true)
+    }
+
     // MARK: Alertes
 
     private func notify(_ title: String, _ body: String) {
@@ -164,6 +317,7 @@ final class AppState: ObservableObject {
         let freeGo = Fmt.go(trend.free)
         let thresholds = config.sortedThresholds
         let breached = thresholds.filter { freeGo < $0 }.min()
+        var needsRoom = false
 
         // Réarmement d'abord : l'espace est remonté nettement au-dessus du
         // dernier seuil notifié, on autorise une nouvelle alerte plus tard.
@@ -175,6 +329,7 @@ final class AppState: ObservableObject {
             notify("Espace disque faible",
                    "Seuil de \(Int(b)) Go franchi — il reste \(Fmt.size(trend.free)).")
             state.lastLevelGo = b
+            needsRoom = true
         }
 
         if let d = trend.delta1h, Fmt.go(-d) >= config.spikeGoPerHour,
@@ -183,6 +338,7 @@ final class AppState: ObservableObject {
                    "\(Fmt.delta(d)) en 1 h — il reste \(Fmt.size(trend.free)). Analyse des dossiers lancée.")
             state.lastSpikeAt = now
             scan()
+            needsRoom = true
         }
 
         if let d = trend.delta24h, Fmt.go(-d) >= config.dailyDropGo,
@@ -193,6 +349,7 @@ final class AppState: ObservableObject {
         }
 
         store.save(state)
+        if needsRoom { urgentCleanIfAllowed() }
     }
 
     private func evaluateFolderAlerts() {
@@ -222,6 +379,7 @@ final class AppState: ObservableObject {
         if let r = trend.ratePerHour { lines.append("Tendance 3 h   : \(Fmt.rate(r))") }
         if let t = trend.timeToFull  { lines.append("Saturation dans : \(Fmt.duration(t)) à ce rythme") }
         lines.append("Échantillons   : \(history.count)")
+        lines.append(cleanupReportLine)
 
         if !rows.isEmpty, let scan = lastScan {
             lines.append("")
@@ -236,6 +394,14 @@ final class AppState: ObservableObject {
         pb.clearContents()
         pb.setString(lines.joined(separator: "\n"), forType: .string)
         notify("Rapport copié", "Le rapport DiskWatch est dans le presse-papiers.")
+    }
+
+    private var cleanupReportLine: String {
+        let last = lastCleanup.map { "dernier \(Fmt.age($0.date)), \($0.freedText)" }
+        guard config.cleanupEnabled else {
+            return "Nettoyage auto : désactivé" + (last.map { " — " + $0 } ?? "")
+        }
+        return "Nettoyage auto : toutes les \(config.cleanupIntervalHours) h — " + (last ?? "jamais lancé")
     }
 
     func revealDataFolder() {

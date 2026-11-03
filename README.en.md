@@ -57,14 +57,16 @@ every launch and never cleans it up. Two days of testing produced 1,715 clones �
 30 % of the volume's inodes, and a general slowdown of every disk analysis tool.
 No conventional cleaner looks there.
 
-DiskWatch cleans nothing. It **traces**: it samples free space every five
-minutes, measures the folders you point it at, and warns you the moment one of
-them grows — not three weeks later. What goes is your call.
+DiskWatch starts by **tracing**: it samples free space every five minutes,
+measures the folders you point it at, and warns you the moment one of them
+grows — not three weeks later. What goes is your call, except for a short list of
+leftovers that regenerate on their own: since 2.2 it [cleans those up](#cleanup)
+itself, carefully.
 
 ---
 
 Written in Swift with **no external dependencies**: AppKit, SwiftUI, Swift
-Charts and `du`. 1,892 lines, a **903 KB** binary.
+Charts and `du`. 3,488 lines, a **1.4 MB** binary.
 
 > **A note on language.** The interface is in French. The code and this README
 > are the only parts available in English for now. If you would use an English
@@ -124,7 +126,7 @@ Left-click the menu bar icon:
   its delta and a proportion rule;
 - **report copied** as plain text to the clipboard.
 
-Right-click: context menu with settings, report, scan now, quit.
+Right-click: context menu with settings, report, scan now, clean now, quit.
 
 The same panel in motion, then the settings — these are actual screen captures
 of the application:
@@ -153,9 +155,38 @@ A rapid drop chains into a folder scan: you first get "−7 GB in 1 hour", then
 "Developer/CoreSimulator: +6.8 GB" a few minutes later. The culprit names
 itself.
 
+## Cleanup
+
+An AI agent leaves behind build caches, test directories and indexes nobody will
+read again. DiskWatch removes them on its own, at the interval you choose (6, 12
+or 24 h), or right away when a low-space threshold is crossed. Four rules, each
+switchable on its own:
+
+| Rule | What it removes | Default |
+|---|---|---|
+| Build caches | unused files in `~/Library/Caches/go-build` and `staticcheck`, one by one | on |
+| Temporary leftovers | entries of `/private/tmp` and the user temp directory whose name matches a pattern (`*gocache*`, `*.test`, `jest_*`, `eventflow-*`…) | on |
+| Orphaned code indexes | `codebase-memory-mcp` databases whose project no longer exists | on |
+| Idle `node_modules` | `node_modules` of projects untouched for 14 to 90 days | off |
+
+Nothing is removed that a process has **open**, or that was **modified less than
+24 hours ago** (adjustable; 3 hours for caches in an emergency). An index is
+removed only when walking the disk proves its project is gone: when in doubt, it
+stays. The **Nettoyage** settings tab offers a **preview** that totals what would
+go, under the same safeguards, without deleting anything.
+
+The same pass runs from the terminal, without starting the app:
+
+```bash
+~/Applications/DiskWatch.app/Contents/MacOS/DiskWatch --clean --dry-run   # preview
+~/Applications/DiskWatch.app/Contents/MacOS/DiskWatch --clean             # real pass
+```
+
+`--urgent` lowers the minimum age of caches to 3 hours.
+
 ## Settings
 
-Four tabs, applied live — no restart needed.
+Five tabs, applied live — no restart needed.
 
 | | |
 |---|---|
@@ -163,6 +194,9 @@ Four tabs, applied live — no restart needed.
 | **Général** — menu bar format, sampling and scan intervals, history retention, launch at login. | **Alertes** — notifications, low-space thresholds (freely added and removed), sensitivity of the three drift detectors. |
 | <img src="docs/settings-dossiers.png" alt="Folders tab" width="330"> | <img src="docs/settings-apropos.png" alt="About tab" width="330"> |
 | **Dossiers** — the list of watched paths with their measured size. Added through a Finder picker. | **À propos** — counters, access to the data folder, reset. |
+
+The **Nettoyage** tab (no screenshot yet) gathers the interval, minimum age, the
+rules, the cache and pattern lists, and the preview.
 
 Avoid nesting one watched path inside another: sizes would be counted twice and
 the deltas would become meaningless.
@@ -219,10 +253,12 @@ authorisation is re-read on every send.
 
 ## Permissions
 
-Folder measurement reads `~/Documents`, `~/Downloads` and `~/Library`. macOS
-asks for permission on the first pass. To stop being interrupted, grant **Full
+Folder measurement reads `~/Documents`, `~/Downloads` and `~/Library`, and the
+`node_modules` rule walks `~/Documents`. macOS asks for permission on the first
+pass. To stop being interrupted, grant **Full
 Disk Access** to DiskWatch.app in System Settings ▸ Privacy & Security. Denied
-folders are simply absent from the reading, with no error.
+folders are simply absent from the reading, with no error; for cleanup, an
+unreadable folder protects whatever depends on it instead of marking it gone.
 
 ## Data
 
@@ -232,13 +268,16 @@ and nothing leaves the machine:
 | File | Contents |
 |---|---|
 | `history.jsonl` | one sample per line, pruned by the retention setting (~1 MB/year) |
+| `cleanups.jsonl` | one real cleanup pass per line, without the per-item detail |
 | `folders.json` | the last two scans, to compute deltas |
 | `state.json` | repeat-guard memory for alerts |
 | `config.json` | the settings |
 
 ## Cost
 
-Sampling free space is a system call, negligible. Folder measurement runs
+Sampling free space is a system call, negligible. A cleanup pass reads cache and
+temp directory entries at low priority: one to a few seconds in steady state,
+cancellable from the panel. Folder measurement runs
 `du -skx` under `nice -n 10`, six in parallel, at the chosen interval: a few
 minutes of low-priority inode reading, cancellable from the panel.
 
@@ -247,15 +286,17 @@ minutes of low-priority inode reading, cancellable from the panel.
 ```
 Sources/
   Support/Formatting.swift   French formats, path abbreviation
-  Models/Models.swift        samples, snapshots, settings, severity
+  Models/Models.swift        samples, snapshots, settings, severity, cleanup
   Core/Disk.swift            data volume reading
   Core/Store.swift           persistence (append-only JSONL)
   Core/FolderScanner.swift   parallel du, cancellable
+  Core/Cleaner.swift         the four cleanup rules and their safeguards
   Core/Analyzer.swift        trends and ranking
   Core/Notifier.swift        notifications, with osascript fallback
   Core/LoginItem.swift       SMAppService, with LaunchAgent fallback
   App/AppState.swift         observable state, orchestration, alerts
   App/AppController.swift    status item, panel, settings window
+  App/CleanupCLI.swift       DiskWatch --clean, text report
   UI/Theme.swift             colours and metrics
   UI/StatusIcon.swift        menu bar icon rendering
   UI/PanelView.swift         main panel

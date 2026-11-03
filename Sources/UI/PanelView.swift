@@ -29,6 +29,8 @@ struct PanelView: View {
             Divider().opacity(0.5)
             foldersSection
             Divider().opacity(0.5)
+            cleanupSection
+            Divider().opacity(0.5)
             footer
         }
         .frame(width: Theme.panelWidth)
@@ -157,6 +159,49 @@ struct PanelView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    // MARK: Nettoyage
+
+    private var cleanupSummary: String {
+        guard let last = app.lastCleanup else { return "jamais lancé" }
+        return "\(Fmt.age(last.date)) · \(last.freedText)"
+    }
+
+    private var cleanupSection: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            Text("Nettoyage")
+                .font(.system(size: 11, weight: .medium))
+
+            if app.isCleaning {
+                Spacer(minLength: 6)
+                ProgressView(value: app.cleanupProgress)
+                    .progressViewStyle(.linear)
+                    .frame(width: 60)
+                Button(app.cleanupStopping ? "Arrêt…" : "Arrêter") { app.cancelCleanup() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                    .disabled(app.cleanupStopping)
+            } else {
+                Text(cleanupSummary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 6)
+                Button("Nettoyer") { app.clean() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .help(app.lastCleanup?.detail ?? "Aucun nettoyage n'a encore eu lieu.")
     }
 
     // MARK: Pied

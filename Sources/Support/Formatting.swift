@@ -20,6 +20,20 @@ enum Fmt {
         return (number(d).string(from: NSNumber(value: value)) ?? "—") + " Go"
     }
 
+    /// Taille à l'échelle de ce qu'on mesure : un nettoyage de 291 Mo ne doit pas
+    /// s'afficher « 0,3 Go ». Au-delà du Go, on retombe sur `size`.
+    static func bytes(_ bytes: Int64) -> String {
+        if bytes >= 1_000_000_000 { return size(bytes) }
+        if bytes >= 1_000_000 {
+            let mo = Double(bytes) / 1_000_000
+            return (number(mo < 10 ? 1 : 0).string(from: NSNumber(value: mo)) ?? "—") + " Mo"
+        }
+        if bytes >= 1_000 {
+            return (number(0).string(from: NSNumber(value: Double(bytes) / 1_000)) ?? "—") + " Ko"
+        }
+        return "\(bytes) o"
+    }
+
     static func delta(_ bytes: Int64) -> String {
         (bytes >= 0 ? "+" : "−") + size(abs(bytes), decimals: abs(bytes) < 10_000_000_000 ? 1 : 0)
     }

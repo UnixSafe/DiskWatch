@@ -6,6 +6,7 @@ final class Store {
     let dir: URL
     let configURL: URL
     let historyURL: URL
+    let cleanupsURL: URL
     let foldersURL: URL
     let stateURL: URL
 
@@ -20,6 +21,7 @@ final class Store {
             .appendingPathComponent("Library/Application Support/DiskWatch", isDirectory: true)
         configURL  = dir.appendingPathComponent("config.json")
         historyURL = dir.appendingPathComponent("history.jsonl")
+        cleanupsURL = dir.appendingPathComponent("cleanups.jsonl")
         foldersURL = dir.appendingPathComponent("folders.json")
         stateURL   = dir.appendingPathComponent("state.json")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -43,39 +45,66 @@ final class Store {
 
     // MARK: Historique
 
-    func append(_ s: Sample) {
-        guard var data = try? JSONEncoder().encode(s) else { return }
-        data.append(0x0A)
-        if let h = try? FileHandle(forWritingTo: historyURL) {
-            defer { try? h.close() }
-            _ = try? h.seekToEnd()
-            try? h.write(contentsOf: data)
-        } else {
-            try? data.write(to: historyURL, options: .atomic)
-        }
-    }
+    func append(_ s: Sample) { appendLine(s, to: historyURL) }
 
-    func loadHistory() -> [Sample] {
-        guard let d = try? Data(contentsOf: historyURL),
-              let text = String(data: d, encoding: .utf8) else { return [] }
-        let dec = JSONDecoder()
-        return text.split(separator: "\n").compactMap {
-            guard let line = $0.data(using: .utf8) else { return nil }
-            return try? dec.decode(Sample.self, from: line)
-        }
-    }
+    func loadHistory() -> [Sample] { loadLines(Sample.self, from: historyURL) }
 
     @discardableResult
     func pruneHistory(retentionDays: Int) -> [Sample] {
         let cutoff = Date().timeIntervalSince1970 - Double(retentionDays) * 86400
         let kept = loadHistory().filter { $0.t >= cutoff }
+        rewriteLines(kept, to: historyURL)
+        return kept
+    }
+
+    // MARK: Nettoyages
+
+    /// Un passage réel par ligne, sans le détail des éléments : le journal reste
+    /// minuscule et ne conserve pas la liste de ce qui a été supprimé.
+    func appendCleanup(_ r: CleanupRecord) { appendLine(r, to: cleanupsURL) }
+
+    func loadCleanups() -> [CleanupRecord] { loadLines(CleanupRecord.self, from: cleanupsURL) }
+
+    @discardableResult
+    func pruneCleanups(retentionDays: Int) -> [CleanupRecord] {
+        let cutoff = Date().timeIntervalSince1970 - Double(retentionDays) * 86400
+        let kept = loadCleanups().filter { $0.t >= cutoff }
+        // Fichier absent et rien à garder : inutile de le créer vide.
+        if FileManager.default.fileExists(atPath: cleanupsURL.path) { rewriteLines(kept, to: cleanupsURL) }
+        return kept
+    }
+
+    // MARK: JSONL
+
+    private func appendLine<T: Encodable>(_ value: T, to url: URL) {
+        guard var data = try? JSONEncoder().encode(value) else { return }
+        data.append(0x0A)
+        if let h = try? FileHandle(forWritingTo: url) {
+            defer { try? h.close() }
+            _ = try? h.seekToEnd()
+            try? h.write(contentsOf: data)
+        } else {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    private func loadLines<T: Decodable>(_ type: T.Type, from url: URL) -> [T] {
+        guard let d = try? Data(contentsOf: url),
+              let text = String(data: d, encoding: .utf8) else { return [] }
+        let dec = JSONDecoder()
+        return text.split(separator: "\n").compactMap {
+            guard let line = $0.data(using: .utf8) else { return nil }
+            return try? dec.decode(T.self, from: line)
+        }
+    }
+
+    private func rewriteLines<T: Encodable>(_ values: [T], to url: URL) {
         let enc = JSONEncoder()
         var out = Data()
-        for s in kept {
-            if var line = try? enc.encode(s) { line.append(0x0A); out.append(line) }
+        for v in values {
+            if var line = try? enc.encode(v) { line.append(0x0A); out.append(line) }
         }
-        try? out.write(to: historyURL, options: .atomic)
-        return kept
+        try? out.write(to: url, options: .atomic)
     }
 
     // MARK: Dossiers et alertes

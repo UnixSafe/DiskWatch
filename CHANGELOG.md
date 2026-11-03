@@ -3,6 +3,59 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 et le versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [2.2] — 2026-11-03
+
+Le disque est tombé à 26 Go libres : le cache de compilation Go pesait 37 Go et
+gagnait 4 Go par heure pendant les suites de tests, auxquels s'ajoutaient des
+caches par revue et des restes de tests dans le dossier temporaire. DiskWatch
+voyait le phénomène sans pouvoir y répondre ; il remplace désormais le script
+shell provisoire qui s'en chargeait.
+
+### Ajouté
+
+- **Nettoyage automatique des restes des outils de dev et des agents IA**, en
+  quatre règles activables séparément : caches de compilation (Go, staticcheck),
+  restes temporaires de `/private/tmp` et du dossier temporaire, index
+  `codebase-memory-mcp` dont le projet a disparu, et — désactivée par défaut —
+  `node_modules` des projets inactifs.
+- **Des garde-fous communs, non négociables.** Un candidat n'est jamais supprimé
+  s'il est ouvert par un processus (un seul `lsof` par passage, dossiers
+  ancêtres compris) ni s'il contient un fichier modifié depuis moins que l'âge
+  minimal (12, 24, 48 h ou 7 jours). Si `lsof` échoue, rien n'est supprimé, aperçu
+  compris. Un index orphelin n'est retenu que si le parcours du disque prouve
+  l'absence du projet : un dossier illisible, ou un volume débranché, vaut
+  « inconnu » et protège la base.
+- **Déclenchements** : toutes les 6, 12 ou 24 h (premier passage deux minutes
+  après le démarrage), et en urgence dès qu'un seuil d'espace faible est franchi
+  ou qu'une chute rapide est signalée, au plus une fois par heure. En urgence,
+  les caches se contentent de 3 h d'inactivité.
+- **Panneau** : une ligne « Nettoyage » avec la date et le volume libéré du
+  dernier passage, un bouton « Nettoyer » et un bouton « Arrêter » pendant un
+  passage. Menu contextuel : « Nettoyer maintenant » (⌘N).
+- **Onglet « Nettoyage »** dans les réglages : fréquence, âge minimal, une case
+  par règle, listes de caches et de motifs éditables, racines de `node_modules`,
+  et un aperçu qui chiffre le supprimable par règle et liste les 40 plus gros
+  éléments sans rien supprimer.
+- **Ligne de commande** : `DiskWatch --clean [--dry-run] [--urgent]` lance un
+  passage et affiche un rapport texte, sans démarrer l'application.
+- `cleanups.jsonl` : une ligne par passage réel (date, octets libérés, éléments,
+  détail par règle), élaguée comme l'historique. Le rapport copié gagne une
+  ligne « Nettoyage auto ».
+- Notification à la fin d'un passage manuel ; un passage automatique ne notifie
+  qu'à partir d'un Go libéré.
+
+### Modifié
+
+- `Config` reçoit neuf champs de nettoyage, tous décodés avec une valeur par
+  défaut : un `config.json` de la 2.1 reste lisible sans être réécrit.
+- `Store` mutualise la lecture, l'ajout et la réécriture des fichiers JSONL entre
+  l'historique et le journal des nettoyages.
+- `Fmt.bytes` choisit l'unité (o, Ko, Mo, Go) : « 291 Mo libérés » ne devient
+  plus « 0,3 Go ».
+- La fenêtre de réglages passe de 480 × 620 à 520 × 680 pt pour loger le
+  cinquième onglet.
+- Le README ne dit plus que DiskWatch « ne nettoie rien ».
+
 ## [2.1] — 2026-10-19
 
 ### Corrigé

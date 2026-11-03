@@ -119,6 +119,12 @@ final class AppController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         scan.isEnabled = !app.isScanning
         menu.addItem(scan)
 
+        let clean = NSMenuItem(title: app.isCleaning ? "Nettoyage en cours…" : "Nettoyer maintenant",
+                               action: #selector(menuClean), keyEquivalent: "n")
+        clean.target = self
+        clean.isEnabled = !app.isCleaning
+        menu.addItem(clean)
+
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quitter DiskWatch",
                                 action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
@@ -135,6 +141,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     @objc private func menuSettings() { openSettings() }
     @objc private func menuReport() { app.copyReport() }
     @objc private func menuScan() { app.scan() }
+    @objc private func menuClean() { app.clean() }
 
     @objc private func togglePopover() {
         guard let button = statusItem.button else { return }

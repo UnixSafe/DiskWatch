@@ -90,10 +90,39 @@ struct Config: Codable, Equatable {
     var notificationsEnabled: Bool = true
     var watchedPaths: [String] = Config.defaultPaths
 
+    // Nettoyage automatique
+    var cleanupEnabled: Bool = true
+    var cleanupIntervalHours: Int = 24
+    var cleanupMinAgeHours: Int = 24
+    var cleanOnLowSpace: Bool = true
+    var cleanupRules: [String: Bool] = Config.defaultCleanupRules
+    var cleanupCachePaths: [String] = Config.defaultCachePaths
+    var cleanupTempPatterns: [String] = Config.defaultTempPatterns
+    var nodeModulesRoots: [String] = Config.defaultNodeModulesRoots
+    var nodeModulesIdleDays: Int = 30
+
     static let defaultPaths = [
         "~/Documents", "~/Downloads", "~/Library/Caches", "~/Library/Containers",
         "~/.cache", "~/.codex", "~/.claude", "~/.gemini",
     ]
+
+    static let defaultCleanupRules: [String: Bool] = Dictionary(
+        uniqueKeysWithValues: CleanupRule.allCases.map { ($0.rawValue, $0.enabledByDefault) })
+
+    static let defaultCachePaths = ["~/Library/Caches/go-build", "~/Library/Caches/staticcheck"]
+
+    /// Noms de premier niveau que laissent les revues, les suites de tests et les
+    /// navigateurs pilotés. Des motifs `fnmatch`, volontairement précis : un `*`
+    /// seul balaierait tout le dossier temporaire.
+    static let defaultTempPatterns = [
+        "*gocache*", "*go-cache*", "*staticcheck*", "*.test", "jest_dx", "jest_*",
+        "node-compile-cache", "go-build*", "eventflow-*", "remotion-webpack-bundle*",
+        "cdp-*", "qa-build-*", "verif-*", "mesure-*", "capture-*", "comparaison-*",
+        "essai-*", "dbg-*", "playwright-artifacts-*", "playwright_*_profile-*",
+        "playwright-transform-cache-*", "puppeteer_dev_chrome_profile-*",
+    ]
+
+    static let defaultNodeModulesRoots = ["~/Documents"]
 
     init() {}
 
@@ -110,6 +139,22 @@ struct Config: Codable, Equatable {
         menuBarStyle          = try c.decodeIfPresent(MenuBarStyle.self, forKey: .menuBarStyle) ?? d.menuBarStyle
         notificationsEnabled  = try c.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? d.notificationsEnabled
         watchedPaths          = try c.decodeIfPresent([String].self, forKey: .watchedPaths) ?? d.watchedPaths
+        cleanupEnabled        = try c.decodeIfPresent(Bool.self, forKey: .cleanupEnabled) ?? d.cleanupEnabled
+        cleanupIntervalHours  = try c.decodeIfPresent(Int.self, forKey: .cleanupIntervalHours) ?? d.cleanupIntervalHours
+        cleanupMinAgeHours    = try c.decodeIfPresent(Int.self, forKey: .cleanupMinAgeHours) ?? d.cleanupMinAgeHours
+        cleanOnLowSpace       = try c.decodeIfPresent(Bool.self, forKey: .cleanOnLowSpace) ?? d.cleanOnLowSpace
+        // Fusion avec les défauts : une règle ajoutée par une version ultérieure
+        // ne doit pas se retrouver désactivée par un fichier qui l'ignore.
+        cleanupRules = d.cleanupRules.merging(
+            try c.decodeIfPresent([String: Bool].self, forKey: .cleanupRules) ?? [:]) { _, saved in saved }
+        cleanupCachePaths     = try c.decodeIfPresent([String].self, forKey: .cleanupCachePaths) ?? d.cleanupCachePaths
+        cleanupTempPatterns   = try c.decodeIfPresent([String].self, forKey: .cleanupTempPatterns) ?? d.cleanupTempPatterns
+        nodeModulesRoots      = try c.decodeIfPresent([String].self, forKey: .nodeModulesRoots) ?? d.nodeModulesRoots
+        nodeModulesIdleDays   = try c.decodeIfPresent(Int.self, forKey: .nodeModulesIdleDays) ?? d.nodeModulesIdleDays
+    }
+
+    func isEnabled(_ rule: CleanupRule) -> Bool {
+        cleanupRules[rule.rawValue] ?? rule.enabledByDefault
     }
 
     /// Seuils triés du plus permissif au plus sévère, doublons écartés.
@@ -129,5 +174,182 @@ enum Severity {
         if freeGo < severe { return .critical }
         if freeGo < first { return .warning }
         return .normal
+    }
+}
+
+// MARK: - Nettoyage
+
+/// Les quatre règles de nettoyage. L'identifiant (`rawValue`) est persisté dans
+/// les réglages et dans le journal : il ne doit pas changer, contrairement au libellé.
+enum CleanupRule: String, Codable, CaseIterable, Identifiable {
+    case caches, temp, codeIndex, nodeModules
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .caches:      return "Caches de compilation"
+        case .temp:        return "Restes temporaires"
+        case .codeIndex:   return "Index de code orphelins"
+        case .nodeModules: return "node_modules des projets inactifs"
+        }
+    }
+
+    /// Une phrase, affichée sous l'interrupteur dans les réglages.
+    var summary: String {
+        switch self {
+        case .caches:
+            return "Retire les fichiers de cache inutilisés depuis l'âge minimal (3 h en urgence). Ce n'est qu'un cache : ce qui manque est recompilé."
+        case .temp:
+            return "Supprime, dans /private/tmp et le dossier temporaire, les entrées dont le nom suit l'un des motifs ci-dessous, quand rien ne les utilise."
+        case .codeIndex:
+            return "Supprime les index de codebase-memory-mcp dont le projet n'existe plus. Dans le doute, par exemple un dossier illisible, rien n'est supprimé."
+        case .nodeModules:
+            return "Supprime node_modules, que npm réinstalle, dans les projets sans aucune modification depuis le délai choisi."
+        }
+    }
+
+    /// Seule la dernière est facultative : elle supprime des dossiers de projet.
+    var enabledByDefault: Bool { self != .nodeModules }
+}
+
+/// Pourquoi un candidat a été épargné.
+enum KeepReason: String, Codable {
+    case open, active, projectActive, unverifiable
+
+    var label: String {
+        switch self {
+        case .open:          return "ouvert"
+        case .active:        return "actif"
+        case .projectActive: return "projet actif"
+        case .unverifiable:  return "non vérifiable"
+        }
+    }
+}
+
+/// Une entrée supprimée, ou supprimable lors d'un aperçu.
+struct CleanupItem: Identifiable {
+    let path: String
+    let rule: CleanupRule
+    let bytes: Int64
+    /// Nombre de fichiers regroupés : la règle des caches rend un seul élément par dossier.
+    var count: Int = 1
+
+    var id: String { rule.rawValue + "|" + path }
+    var display: String { Paths.abbreviate(path) }
+}
+
+struct CleanupKept: Identifiable {
+    let path: String
+    let rule: CleanupRule
+    let reason: KeepReason
+    var count: Int = 1
+
+    var id: String { rule.rawValue + "|" + reason.rawValue + "|" + path }
+    var display: String { Paths.abbreviate(path) }
+}
+
+enum CleanupStatus: String {
+    case completed
+    case cancelled
+    /// Passage abandonné sans rien supprimer : la liste des fichiers ouverts
+    /// n'a pas pu être établie, et sans elle aucune suppression n'est sûre.
+    case aborted
+}
+
+/// Résultat complet d'un passage, aperçu compris. Seul `record` est conservé sur disque.
+struct CleanupReport {
+    var date = Date()
+    var dryRun: Bool
+    var urgent: Bool
+    var auto: Bool
+    var minAgeHours: Int
+    var cacheAgeHours: Int
+    var status: CleanupStatus = .completed
+    var items: [CleanupItem] = []
+    var kept: [CleanupKept] = []
+    var errors: [String] = []
+    /// Erreurs au-delà de la limite de la liste : comptées, pas détaillées.
+    var errorOverflow = 0
+    var freedByRule: [String: Int64] = [:]
+    var freeBefore: Int64?
+    var freeAfter: Int64?
+    var duration: TimeInterval = 0
+
+    private static let errorLimit = 100
+
+    var totalBytes: Int64 { freedByRule.values.reduce(0, +) }
+    var itemCount: Int { items.reduce(0) { $0 + $1.count } }
+
+    func bytes(_ rule: CleanupRule) -> Int64 { freedByRule[rule.rawValue] ?? 0 }
+
+    func keptCount(_ reason: KeepReason) -> Int {
+        kept.filter { $0.reason == reason }.reduce(0) { $0 + $1.count }
+    }
+
+    /// Les règles qui ont libéré quelque chose, la plus lourde d'abord.
+    var rulesByBytes: [(rule: CleanupRule, bytes: Int64)] {
+        CleanupRule.allCases
+            .map { (rule: $0, bytes: bytes($0)) }
+            .filter { $0.bytes > 0 }
+            .sorted { $0.bytes > $1.bytes }
+    }
+
+    mutating func add(_ item: CleanupItem) {
+        items.append(item)
+        freedByRule[item.rule.rawValue, default: 0] += item.bytes
+    }
+
+    mutating func addError(_ message: String) {
+        if errors.count < Self.errorLimit { errors.append(message) } else { errorOverflow += 1 }
+    }
+
+    var record: CleanupRecord {
+        CleanupRecord(t: date.timeIntervalSince1970, auto: auto, urgent: urgent,
+                      freed: totalBytes, count: itemCount, byRule: freedByRule)
+    }
+}
+
+/// La trace d'un passage réel : une ligne de `cleanups.jsonl`, sans la liste détaillée.
+struct CleanupRecord: Codable {
+    var t: Double
+    var auto: Bool
+    var urgent: Bool
+    var freed: Int64
+    var count: Int
+    var byRule: [String: Int64]
+
+    var date: Date { Date(timeIntervalSince1970: t) }
+
+    /// « 291 Mo libérés » — ou, quand le passage n'a rien trouvé, une formule honnête
+    /// plutôt qu'un « 0 o libérés » qui sonne comme un échec.
+    var freedText: String { freed > 0 ? "\(Fmt.bytes(freed)) libérés" : "rien à nettoyer" }
+
+    init(t: Double, auto: Bool, urgent: Bool, freed: Int64, count: Int, byRule: [String: Int64]) {
+        self.t = t; self.auto = auto; self.urgent = urgent
+        self.freed = freed; self.count = count; self.byRule = byRule
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        t      = try c.decode(Double.self, forKey: .t)
+        auto   = try c.decodeIfPresent(Bool.self, forKey: .auto) ?? false
+        urgent = try c.decodeIfPresent(Bool.self, forKey: .urgent) ?? false
+        freed  = try c.decodeIfPresent(Int64.self, forKey: .freed) ?? 0
+        count  = try c.decodeIfPresent(Int.self, forKey: .count) ?? 0
+        byRule = try c.decodeIfPresent([String: Int64].self, forKey: .byRule) ?? [:]
+    }
+
+    /// Détail par règle, pour l'infobulle du panneau.
+    var detail: String {
+        var lines = ["Dernier passage \(Fmt.age(date)) — \(urgent ? "urgence" : auto ? "automatique" : "manuel")"]
+        let rules = CleanupRule.allCases
+            .map { (rule: $0, bytes: byRule[$0.rawValue] ?? 0) }
+            .filter { $0.bytes > 0 }
+        if rules.isEmpty {
+            lines.append("Rien à nettoyer")
+        } else {
+            lines += rules.map { "\($0.rule.label) : \(Fmt.bytes($0.bytes))" }
+        }
+        return lines.joined(separator: "\n")
     }
 }
