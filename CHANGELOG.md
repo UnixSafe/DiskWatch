@@ -3,6 +3,34 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 et le versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+Un ménage à la main a montré que le premier poste d'occupation échappait aux
+quatre règles : les runs Playwright des worktrees, ignorés par Git et jamais
+purgés, pesaient jusqu'à 13 Go dans un seul worktree et 21 Go au total.
+
+### Ajouté
+
+- **Cinquième règle de nettoyage, « Runs Playwright anciens »**, activée par
+  défaut et désactivable comme les autres. Elle supprime les dossiers
+  `e2e/test-results/runs/eventflow-playwright-*` de chaque worktree des dépôts
+  listés dans les réglages, une fois passé le délai de conservation : 7 jours
+  par défaut (3, 7, 14 ou 30 au choix), comptés depuis le dernier fichier
+  modifié du run. En urgence, le délai descend à 3 jours, jamais sous l'âge
+  minimal commun. La liste des dépôts est vide par défaut : la règle ne
+  supprime rien tant qu'on n'y a pas inscrit un dépôt.
+- **Ses garde-fous** : ceux des autres règles (rien d'ouvert, rien de modifié
+  depuis moins que l'âge minimal), plus trois qui lui sont propres. La liste des
+  worktrees vient de `git worktree list`, pas d'un motif de noms de dossiers ; un
+  run n'est supprimé que si Git confirme qu'il l'ignore et n'y suit aucun
+  fichier ; aucun lien symbolique n'est suivi sur le trajet. Si Git ne répond
+  pas, rien n'est supprimé. `parallel`, `recipe` et `recipe-runs`, voisins dans
+  `e2e/test-results`, ne sont jamais visés.
+- Aperçu et rapport en ligne de commande : une ligne « Runs Playwright : gardés
+  7 jours », et une raison « récent » pour les runs encore dans le délai.
+- `config.example.json` : un fichier de réglages complet, aux valeurs par
+  défaut, avec un chemin d'exemple pour la liste des dépôts.
+
 ## [2.2] — 2026-11-03
 
 Le disque est tombé à 26 Go libres : le cache de compilation Go pesait 37 Go et

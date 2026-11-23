@@ -159,7 +159,7 @@ itself.
 
 An AI agent leaves behind build caches, test directories and indexes nobody will
 read again. DiskWatch removes them on its own, at the interval you choose (6, 12
-or 24 h), or right away when a low-space threshold is crossed. Four rules, each
+or 24 h), or right away when a low-space threshold is crossed. Five rules, each
 switchable on its own:
 
 | Rule | What it removes | Default |
@@ -168,12 +168,18 @@ switchable on its own:
 | Temporary leftovers | entries of `/private/tmp` and the user temp directory whose name matches a pattern (`*gocache*`, `*.test`, `jest_*`, `eventflow-*`…) | on |
 | Orphaned code indexes | `codebase-memory-mcp` databases whose project no longer exists | on |
 | Idle `node_modules` | `node_modules` of projects untouched for 14 to 90 days | off |
+| Old Playwright runs | the `e2e/test-results/runs/eventflow-playwright-*` directories of every worktree of the listed repositories, untouched for 3 to 30 days (7 by default) | on |
 
 Nothing is removed that a process has **open**, or that was **modified less than
 24 hours ago** (adjustable; 3 hours for caches in an emergency). An index is
 removed only when walking the disk proves its project is gone: when in doubt, it
-stays. The **Nettoyage** settings tab offers a **preview** that totals what would
-go, under the same safeguards, without deleting anything.
+stays. A Playwright run is removed only when Git confirms it ignores it and
+tracks no file inside; worktrees are those listed by `git worktree list`, and
+nothing else leaves `e2e/test-results`. The repository list is empty by default:
+the rule does nothing until a repository is added, in the **Nettoyage** settings
+tab or through the `playwrightRunsRepos` key of `config.json`. That tab also
+offers a **preview** that totals what would go, under the same safeguards,
+without deleting anything.
 
 The same pass runs from the terminal, without starting the app:
 
@@ -182,7 +188,8 @@ The same pass runs from the terminal, without starting the app:
 ~/Applications/DiskWatch.app/Contents/MacOS/DiskWatch --clean             # real pass
 ```
 
-`--urgent` lowers the minimum age of caches to 3 hours.
+`--urgent` lowers the minimum age of caches to 3 hours and the retention of
+Playwright runs to 3 days.
 
 ## Settings
 
@@ -273,6 +280,11 @@ and nothing leaves the machine:
 | `state.json` | repeat-guard memory for alerts |
 | `config.json` | the settings |
 
+[`config.example.json`](config.example.json) is a complete `config.json` with the
+default values. Only `playwrightRunsRepos` holds a sample path, to replace with
+your repositories or to empty. Every key is optional: a missing key takes its
+default value.
+
 ## Cost
 
 Sampling free space is a system call, negligible. A cleanup pass reads cache and
@@ -290,7 +302,7 @@ Sources/
   Core/Disk.swift            data volume reading
   Core/Store.swift           persistence (append-only JSONL)
   Core/FolderScanner.swift   parallel du, cancellable
-  Core/Cleaner.swift         the four cleanup rules and their safeguards
+  Core/Cleaner.swift         the five cleanup rules and their safeguards
   Core/Analyzer.swift        trends and ranking
   Core/Notifier.swift        notifications, with osascript fallback
   Core/LoginItem.swift       SMAppService, with LaunchAgent fallback

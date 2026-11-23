@@ -100,6 +100,8 @@ struct Config: Codable, Equatable {
     var cleanupTempPatterns: [String] = Config.defaultTempPatterns
     var nodeModulesRoots: [String] = Config.defaultNodeModulesRoots
     var nodeModulesIdleDays: Int = 30
+    var playwrightRunsRepos: [String] = Config.defaultPlaywrightRunsRepos
+    var playwrightRunsMaxAgeDays: Int = 7
 
     static let defaultPaths = [
         "~/Documents", "~/Downloads", "~/Library/Caches", "~/Library/Containers",
@@ -123,6 +125,11 @@ struct Config: Codable, Equatable {
     ]
 
     static let defaultNodeModulesRoots = ["~/Documents"]
+
+    /// Dépôts Git dont on parcourt tous les worktrees (`git worktree list`), où
+    /// qu'ils soient sous le dossier personnel. Vide par défaut : la règle ne fait
+    /// rien tant qu'aucun dépôt n'est listé, et un dépôt absent est ignoré.
+    static let defaultPlaywrightRunsRepos: [String] = []
 
     init() {}
 
@@ -151,6 +158,8 @@ struct Config: Codable, Equatable {
         cleanupTempPatterns   = try c.decodeIfPresent([String].self, forKey: .cleanupTempPatterns) ?? d.cleanupTempPatterns
         nodeModulesRoots      = try c.decodeIfPresent([String].self, forKey: .nodeModulesRoots) ?? d.nodeModulesRoots
         nodeModulesIdleDays   = try c.decodeIfPresent(Int.self, forKey: .nodeModulesIdleDays) ?? d.nodeModulesIdleDays
+        playwrightRunsRepos   = try c.decodeIfPresent([String].self, forKey: .playwrightRunsRepos) ?? d.playwrightRunsRepos
+        playwrightRunsMaxAgeDays = try c.decodeIfPresent(Int.self, forKey: .playwrightRunsMaxAgeDays) ?? d.playwrightRunsMaxAgeDays
     }
 
     func isEnabled(_ rule: CleanupRule) -> Bool {
@@ -179,10 +188,10 @@ enum Severity {
 
 // MARK: - Nettoyage
 
-/// Les quatre règles de nettoyage. L'identifiant (`rawValue`) est persisté dans
+/// Les cinq règles de nettoyage. L'identifiant (`rawValue`) est persisté dans
 /// les réglages et dans le journal : il ne doit pas changer, contrairement au libellé.
 enum CleanupRule: String, Codable, CaseIterable, Identifiable {
-    case caches, temp, codeIndex, nodeModules
+    case caches, temp, codeIndex, nodeModules, playwrightRuns
     var id: String { rawValue }
 
     var label: String {
@@ -191,6 +200,7 @@ enum CleanupRule: String, Codable, CaseIterable, Identifiable {
         case .temp:        return "Restes temporaires"
         case .codeIndex:   return "Index de code orphelins"
         case .nodeModules: return "node_modules des projets inactifs"
+        case .playwrightRuns: return "Runs Playwright anciens"
         }
     }
 
@@ -205,16 +215,18 @@ enum CleanupRule: String, Codable, CaseIterable, Identifiable {
             return "Supprime les index de codebase-memory-mcp dont le projet n'existe plus. Dans le doute, par exemple un dossier illisible, rien n'est supprimé."
         case .nodeModules:
             return "Supprime node_modules, que npm réinstalle, dans les projets sans aucune modification depuis le délai choisi."
+        case .playwrightRuns:
+            return "Supprime, dans chaque worktree des dépôts listés, les dossiers e2e/test-results/runs/eventflow-playwright-* restés intacts plus longtemps que le délai choisi (3 jours en urgence). Les tests les régénèrent ; rien d'autre n'est touché."
         }
     }
 
-    /// Seule la dernière est facultative : elle supprime des dossiers de projet.
+    /// Seule celle des node_modules est facultative : elle supprime des dossiers de projet.
     var enabledByDefault: Bool { self != .nodeModules }
 }
 
 /// Pourquoi un candidat a été épargné.
 enum KeepReason: String, Codable {
-    case open, active, projectActive, unverifiable
+    case open, active, projectActive, unverifiable, recent
 
     var label: String {
         switch self {
@@ -222,6 +234,7 @@ enum KeepReason: String, Codable {
         case .active:        return "actif"
         case .projectActive: return "projet actif"
         case .unverifiable:  return "non vérifiable"
+        case .recent:        return "récent"
         }
     }
 }
@@ -264,6 +277,8 @@ struct CleanupReport {
     var auto: Bool
     var minAgeHours: Int
     var cacheAgeHours: Int
+    /// Délai de conservation réellement appliqué aux runs Playwright pendant ce passage.
+    var runAgeHours: Int = 0
     var status: CleanupStatus = .completed
     var items: [CleanupItem] = []
     var kept: [CleanupKept] = []

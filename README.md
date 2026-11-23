@@ -160,7 +160,7 @@ plus tard. Le coupable se désigne tout seul.
 Un agent IA laisse derrière lui des caches de compilation, des dossiers de test
 et des index que plus personne ne lira. DiskWatch les retire seul, à la
 fréquence choisie (6, 12 ou 24 h), ou tout de suite quand un seuil d'espace faible
-est franchi. Quatre règles, activables séparément :
+est franchi. Cinq règles, activables séparément :
 
 | Règle | Ce qu'elle retire | Par défaut |
 |---|---|---|
@@ -168,13 +168,19 @@ est franchi. Quatre règles, activables séparément :
 | Restes temporaires | les entrées de `/private/tmp` et du dossier temporaire dont le nom suit un motif (`*gocache*`, `*.test`, `jest_*`, `eventflow-*`…) | oui |
 | Index de code orphelins | les bases `codebase-memory-mcp` dont le projet n'existe plus | oui |
 | `node_modules` inactifs | les `node_modules` de projets sans modification depuis 14 à 90 jours | non |
+| Runs Playwright anciens | les dossiers `e2e/test-results/runs/eventflow-playwright-*` de chaque worktree des dépôts listés, intacts depuis 3 à 30 jours (7 par défaut) | oui |
 
 Rien n'est supprimé qui soit **ouvert** par un processus (un `lsof` par passage)
 ni **modifié depuis moins de 24 h** (réglable, 3 h pour les caches en urgence).
 Un index n'est retiré que si le parcours du disque prouve que son projet a
-disparu : dans le doute, il reste. L'onglet « Nettoyage » des réglages propose un
-**aperçu** qui chiffre ce qui partirait, avec les mêmes garde-fous, sans rien
-supprimer.
+disparu : dans le doute, il reste. Un run Playwright n'est retiré que si Git
+confirme qu'il l'ignore et n'y suit aucun fichier ; les worktrees sont ceux que
+donne `git worktree list`, et rien d'autre ne part de `e2e/test-results`. La
+liste des dépôts est vide par défaut : la règle ne fait rien tant qu'aucun dépôt
+n'y est inscrit, dans l'onglet « Nettoyage » ou par la clé `playwrightRunsRepos`
+de `config.json`.
+L'onglet « Nettoyage » des réglages propose un **aperçu** qui chiffre ce qui
+partirait, avec les mêmes garde-fous, sans rien supprimer.
 
 Le même passage se lance depuis le terminal, sans démarrer l'application :
 
@@ -183,7 +189,8 @@ Le même passage se lance depuis le terminal, sans démarrer l'application :
 ~/Applications/DiskWatch.app/Contents/MacOS/DiskWatch --clean             # passage réel
 ```
 
-`--urgent` abaisse l'âge minimal des caches à 3 h.
+`--urgent` abaisse l'âge minimal des caches à 3 h et la conservation des runs
+Playwright à 3 jours.
 
 ## Réglages
 
@@ -276,6 +283,11 @@ sort de la machine :
 | `state.json` | mémoire anti-répétition des alertes |
 | `config.json` | les réglages |
 
+[`config.example.json`](config.example.json) donne un `config.json` complet, aux
+valeurs par défaut. Seule `playwrightRunsRepos` y porte un chemin d'exemple, à
+remplacer par vos dépôts ou à vider. Toutes les clés sont facultatives : une clé
+absente prend sa valeur par défaut.
+
 ## Coût
 
 Le relevé d'espace libre est un appel système, négligeable. Un passage de
@@ -294,7 +306,7 @@ Sources/
   Core/Disk.swift            lecture du volume de données
   Core/Store.swift           persistance (JSONL append-only)
   Core/FolderScanner.swift   du parallélisé, annulable
-  Core/Cleaner.swift         les quatre règles de nettoyage et leurs garde-fous
+  Core/Cleaner.swift         les cinq règles de nettoyage et leurs garde-fous
   Core/Analyzer.swift        tendances et classement
   Core/Notifier.swift        notifications, avec repli osascript
   Core/LoginItem.swift       SMAppService, avec repli LaunchAgent

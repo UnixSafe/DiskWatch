@@ -48,6 +48,10 @@ enum CleanupCLI {
             ? "\(r.minAgeHours) h, caches \(r.cacheAgeHours) h (urgence)"
             : "\(r.minAgeHours) h"
         out.append("Âge minimal : \(age)")
+        if config.isEnabled(.playwrightRuns) {
+            let shortened = r.urgent && r.runAgeHours < 24 * max(1, config.playwrightRunsMaxAgeDays)
+            out.append("Runs Playwright : gardés \(span(r.runAgeHours))" + (shortened ? " (urgence)" : ""))
+        }
         let active = CleanupRule.allCases.filter { config.isEnabled($0) }.map(\.label)
         out.append("Règles : " + (active.isEmpty ? "aucune" : active.joined(separator: ", ")))
         if let before = r.freeBefore {
@@ -96,6 +100,11 @@ enum CleanupCLI {
         if r.errors.isEmpty { out.append("  (aucune)") }
 
         return out.joined(separator: "\n")
+    }
+
+    /// « 7 jours » quand le compte tombe juste, sinon des heures.
+    private static func span(_ hours: Int) -> String {
+        hours % 24 == 0 ? "\(hours / 24) jour\(hours > 24 ? "s" : "")" : "\(hours) h"
     }
 
     private static func pad(_ s: String, _ width: Int) -> String {

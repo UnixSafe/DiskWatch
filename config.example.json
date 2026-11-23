@@ -1,0 +1,73 @@
+{
+  "cleanOnLowSpace": true,
+  "cleanupCachePaths": [
+    "~/Library/Caches/go-build",
+    "~/Library/Caches/staticcheck"
+  ],
+  "cleanupEnabled": true,
+  "cleanupIntervalHours": 24,
+  "cleanupMinAgeHours": 24,
+  "cleanupRules": {
+    "caches": true,
+    "codeIndex": true,
+    "nodeModules": false,
+    "playwrightRuns": true,
+    "temp": true
+  },
+  "cleanupTempPatterns": [
+    "*gocache*",
+    "*go-cache*",
+    "*staticcheck*",
+    "*.test",
+    "jest_dx",
+    "jest_*",
+    "node-compile-cache",
+    "go-build*",
+    "eventflow-*",
+    "remotion-webpack-bundle*",
+    "cdp-*",
+    "qa-build-*",
+    "verif-*",
+    "mesure-*",
+    "capture-*",
+    "comparaison-*",
+    "essai-*",
+    "dbg-*",
+    "playwright-artifacts-*",
+    "playwright_*_profile-*",
+    "playwright-transform-cache-*",
+    "puppeteer_dev_chrome_profile-*"
+  ],
+  "dailyDropGo": 25,
+  "folderGrowthGo": 5,
+  "historyRetentionDays": 60,
+  "lowSpaceThresholdsGo": [
+    60,
+    30,
+    15,
+    7
+  ],
+  "menuBarStyle": "ring",
+  "nodeModulesIdleDays": 30,
+  "nodeModulesRoots": [
+    "~/Documents"
+  ],
+  "notificationsEnabled": true,
+  "playwrightRunsMaxAgeDays": 7,
+  "playwrightRunsRepos": [
+    "~/Projets/mon-depot"
+  ],
+  "sampleIntervalMinutes": 5,
+  "scanIntervalHours": 6,
+  "spikeGoPerHour": 5,
+  "watchedPaths": [
+    "~/Documents",
+    "~/Downloads",
+    "~/Library/Caches",
+    "~/Library/Containers",
+    "~/.cache",
+    "~/.codex",
+    "~/.claude",
+    "~/.gemini"
+  ]
+}

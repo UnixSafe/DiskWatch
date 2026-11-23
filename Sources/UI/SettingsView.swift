@@ -268,11 +268,13 @@ private struct CleanupTab: View {
     // disparaître le retour à la ligne à peine tapé, la ligne vide étant écartée.
     @State private var cachesText: String
     @State private var patternsText: String
+    @State private var reposText: String
 
     init(app: AppState) {
         _app = ObservedObject(wrappedValue: app)
         _cachesText = State(initialValue: app.config.cleanupCachePaths.joined(separator: "\n"))
         _patternsText = State(initialValue: app.config.cleanupTempPatterns.joined(separator: "\n"))
+        _reposText = State(initialValue: app.config.playwrightRunsRepos.joined(separator: "\n"))
     }
 
     var body: some View {
@@ -282,6 +284,7 @@ private struct CleanupTab: View {
             cachesSection
             patternsSection
             nodeModulesSection
+            playwrightRunsSection
             previewSection
         }
         .formStyle(.grouped)
@@ -447,6 +450,26 @@ private struct CleanupTab: View {
         app.config.nodeModulesRoots = Array(Set(app.config.nodeModulesRoots + added)).sorted()
     }
 
+    // MARK: Runs Playwright
+
+    private var playwrightRunsSection: some View {
+        Section {
+            listEditor(text: $reposText,
+                       current: app.config.playwrightRunsRepos,
+                       defaults: Config.defaultPlaywrightRunsRepos) { app.config.playwrightRunsRepos = $0 }
+            Picker("Garder les runs pendant", selection: $app.config.playwrightRunsMaxAgeDays) {
+                ForEach([3, 7, 14, 30], id: \.self) { Text("\($0) jours").tag($0) }
+            }
+        } header: {
+            Text("Runs Playwright anciens")
+        } footer: {
+            Text("Un dépôt Git par ligne, « ~ » accepté ; liste vide, la règle ne fait rien. Tous ses worktrees sont parcourus, mais seuls les dossiers e2e/test-results/runs/eventflow-playwright-* sont visés, et seulement si Git les ignore. Le délai se compte depuis le dernier fichier modifié du run ; en urgence, il descend à 3 jours.")
+                .font(.system(size: 10))
+                .foregroundStyle(.tertiary)
+        }
+        .disabled(!app.config.isEnabled(.playwrightRuns))
+    }
+
     // MARK: Aperçu
 
     private var previewSection: some View {
@@ -560,7 +583,7 @@ private struct CleanupPreviewView: View {
     private var keptNote: some View {
         let parts: [String] = [
             (.open, "ouvert"), (.active, "actif"), (.projectActive, "projet actif"),
-            (.unverifiable, "non vérifiable"),
+            (.unverifiable, "non vérifiable"), (.recent, "récent"),
         ].compactMap { reason, label -> String? in
             let n = report.keptCount(reason)
             return n > 0 ? "\(n) \(label)\(n > 1 && reason != .projectActive && reason != .unverifiable ? "s" : "")" : nil
