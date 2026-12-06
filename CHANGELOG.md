@@ -3,6 +3,20 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 et le versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [2.2-linux] — 2026-12-06
+
+### Ajouté
+
+- **Version Linux** dans `linux/` : portage en Python 3 sans dépendance, service
+  systemd utilisateur (`install.sh`) et commande `diskwatch`
+  (`status`, `agents`, `scan`, `clean [--dry-run] [--urgent]`, `config`).
+  Mêmes relevés, alertes, règles de nettoyage et garde-fous que la version macOS ;
+  notifications par `notify-send`, fichiers ouverts lus dans `/proc`.
+- **Suivi des sessions d'agents IA** (Linux) : Claude Code, Codex, Gemini CLI,
+  Aider, OpenCode, Cursor Agent, Goose… détectés toutes les 30 s ; mesure du
+  dossier de travail au début et à la fin, espace libre consommé pendant la
+  session, alerte au-delà de 2 Go, journal `agents.jsonl`.
+
 ## [2.2] — 2026-11-03
 
 Le disque est tombé à 26 Go libres : le cache de compilation Go pesait 37 Go et

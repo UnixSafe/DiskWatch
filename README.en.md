@@ -6,12 +6,13 @@
 
 <sub>[Français](README.md) · **English**</sub>
 
-**Disk space monitoring in the macOS menu bar.**
+**Disk space monitoring — macOS menu bar, Linux service.**
 
 <sub>Tracks what AI agents leave behind — builds, caches, virtual environments,
 temporary directories — and alerts you the moment a folder starts swelling.</sub>
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
+[![Linux](https://img.shields.io/badge/Linux-systemd-FCC624?logo=linux&logoColor=black)](linux/)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](https://swift.org)
 [![No dependencies](https://img.shields.io/badge/dependencies-none-2ea44f)](#architecture)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
@@ -106,6 +107,33 @@ open ~/Applications/DiskWatch.app
 `./build.sh /Applications` to install elsewhere, `./make-dmg.sh` to build the
 disk image. Requires macOS 14 or later and the Xcode command line tools for
 `swiftc`.
+
+### Linux
+
+The [`linux/`](linux/) folder holds a Python 3 port with no dependencies: a
+systemd user service and a `diskwatch` command. Same samples, same four alerts
+(through `notify-send`), same cleanup rules and safeguards — open files are read
+from `/proc` instead of `lsof`. No menu bar icon: reports go to the terminal.
+
+```bash
+./linux/install.sh          # ~/.local/bin/diskwatch + diskwatch.service
+diskwatch status            # volume, trend, active agents, folders
+diskwatch agents            # AI agent sessions, active and finished
+diskwatch clean --dry-run   # cleanup preview
+diskwatch scan              # measure watched folders now
+```
+
+It adds **AI agent tracking**: every 30 s it spots Claude Code, Codex, Gemini
+CLI, Aider, OpenCode, Cursor Agent, Goose… sessions (`agentSignatures`, editable),
+records their working directory, measures it at start and end, and follows the
+volume's free space during the session. A session that grew its project, or ate
+the disk, by more than `agentGrowthGo` (2 GB by default) triggers a notification;
+a rapid drop names the agents running at the time. Free space consumed is
+volume-wide: with several agents in parallel, it is shared between them.
+
+Settings in `~/.config/diskwatch/config.json` (reloaded live), data in
+`~/.local/share/diskwatch/` (`agents.jsonl` on top of the macOS files).
+`./linux/install.sh --uninstall` removes the service and the command.
 
 ## The panel
 

@@ -1,0 +1,40 @@
+#!/bin/bash
+# Installe DiskWatch pour Linux : commande « diskwatch » dans ~/.local/bin et
+# service systemd utilisateur lancé à l'ouverture de session.
+#   ./install.sh             installe ou met à jour, puis (re)démarre le service
+#   ./install.sh --uninstall arrête et retire le service et la commande (les données restent)
+set -euo pipefail
+
+SRC="$(cd "$(dirname "$0")" && pwd)"
+BIN="$HOME/.local/bin"
+LIB="$HOME/.local/lib/diskwatch"
+UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+
+if [ "${1:-}" = "--uninstall" ]; then
+  systemctl --user disable --now diskwatch.service 2>/dev/null || true
+  rm -f "$UNIT_DIR/diskwatch.service" "$BIN/diskwatch"
+  rm -rf "$LIB"
+  systemctl --user daemon-reload
+  echo "DiskWatch désinstallé. Données conservées dans ~/.local/share/diskwatch et ~/.config/diskwatch."
+  exit 0
+fi
+
+command -v python3 >/dev/null || { echo "python3 est requis" >&2; exit 1; }
+command -v notify-send >/dev/null || echo "⚠ notify-send absent (paquet libnotify-bin) : pas de notifications de bureau."
+
+echo "▸ Installation de la commande…"
+mkdir -p "$BIN" "$LIB" "$UNIT_DIR"
+install -m 755 "$SRC/diskwatch.py" "$LIB/diskwatch.py"
+ln -sf "$LIB/diskwatch.py" "$BIN/diskwatch"
+
+echo "▸ Service systemd utilisateur…"
+sed "s|@LIB@|$LIB|g" "$SRC/diskwatch.service" > "$UNIT_DIR/diskwatch.service"
+systemctl --user daemon-reload
+systemctl --user enable diskwatch.service >/dev/null
+systemctl --user restart diskwatch.service
+
+sleep 1
+systemctl --user --no-pager --lines=5 status diskwatch.service | head -12
+echo
+echo "DiskWatch est installé. Essayez : diskwatch status · diskwatch agents · diskwatch clean --dry-run"
+case ":$PATH:" in *":$BIN:"*) ;; *) echo "⚠ $BIN n'est pas dans le PATH." ;; esac
