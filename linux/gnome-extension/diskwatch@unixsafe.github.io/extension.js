@@ -634,7 +634,11 @@ class DiskWatchIndicator extends PanelMenu.Button {
             const g = groups.get(key) ?? {agent: s.agent, cwd: s.cwd, start: s.start, n: 0, used: null};
             g.n++;
             g.start = Math.min(g.start, s.start);
-            if (s.freeStart != null && s.freeNow != null) g.used = (g.used ?? 0) + s.freeNow - s.freeStart;
+            // Espace du volume entier : on garde la plus forte baisse, sans additionner.
+            if (s.freeStart != null && s.freeNow != null) {
+                const u = s.freeNow - s.freeStart;
+                g.used = g.used === null ? u : Math.min(g.used, u);
+            }
             groups.set(key, g);
         }
         const now = Date.now() / 1000;

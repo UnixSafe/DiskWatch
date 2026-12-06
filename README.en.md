@@ -127,14 +127,14 @@ log out once after installing.
 
 On other desktops (KDE…), a StatusNotifierItem icon offers a text menu.
 
-The menu's “monitor” button, or `diskwatch panel`, also opens the large dashboard
-in a window: capacity ring, 24 h / 7 d /
-30 d chart with agent sessions as bands underneath, deltas, active agents grouped
-by project, folders with proportion bars, cleanup preview and run. GTK 4 and
-libadwaita.
+The menu's “monitor” button, or `diskwatch panel`, opens the full-screen
+**dashboard**: free space and six indicators (trend, 1 h / 24 h / 7 d deltas,
+active agents, last cleanup), a large 6 h to 30 day chart with hover readout and
+agent sessions as bands, active agents, folders, finished sessions, cleanup
+preview and run. GTK 4 and libadwaita.
 
 <div align="center">
-<img src="docs/linux-panel.png" alt="DiskWatch dashboard on Linux" width="400">
+<img src="docs/linux-panel.png" alt="DiskWatch dashboard on Linux" width="900">
 </div>
 
 ```bash

@@ -131,14 +131,14 @@ déconnectez-vous une fois après l'installation.
 
 Sur les autres bureaux (KDE…), une icône StatusNotifierItem offre un menu texte.
 
-Le bouton « moniteur » du menu, ou `diskwatch panel`, ouvre en plus le grand
-tableau de bord dans une fenêtre : anneau de
-capacité, courbe 24 h / 7 j / 30 j avec les sessions d'agents en bandes dessous,
-variations, agents actifs regroupés par projet, dossiers avec filet de
-proportion, aperçu et lancement du nettoyage. GTK 4 et libadwaita.
+Le bouton « moniteur » du menu, ou `diskwatch panel`, ouvre le **tableau de bord**
+en plein écran : espace libre et six indicateurs (tendance, variations 1 h / 24 h /
+7 j, agents actifs, dernier nettoyage), grande courbe 6 h à 30 jours avec lecture
+au survol et sessions d'agents en bandes, agents actifs, dossiers, historique des
+sessions terminées, aperçu et lancement du nettoyage. GTK 4 et libadwaita.
 
 <div align="center">
-<img src="docs/linux-panel.png" alt="Tableau de bord DiskWatch sous Linux" width="400">
+<img src="docs/linux-panel.png" alt="Tableau de bord DiskWatch sous Linux" width="900">
 </div>
 
 ```bash

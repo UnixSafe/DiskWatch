@@ -19,10 +19,13 @@ et le versionnage [SemVer](https://semver.org/lang/fr/).
 - **Icône dans la barre du haut** (Linux) : espace libre en clair, couleur selon
   la gravité, menu avec agents actifs, dossiers, rapport, mesure et nettoyage.
   StatusNotifierItem et Dbusmenu sur D-Bus, sans bibliothèque AppIndicator.
-- **Tableau de bord graphique** (Linux, GTK 4 + libadwaita) : anneau, courbe
-  24 h / 7 j / 30 j avec bandes des sessions d'agents, tuiles de variation,
-  agents regroupés par projet, dossiers, nettoyage. Double-clic sur l'icône ou
-  `diskwatch panel`.
+- **Tableau de bord** (Linux, GTK 4 + libadwaita), ouvert en plein écran :
+  six indicateurs, grande courbe 6 h à 30 jours avec lecture au survol et
+  sessions d'agents en bandes, agents actifs, dossiers, historique des sessions,
+  aperçu du nettoyage dans la fenêtre. `diskwatch panel`.
+- Dossiers surveillés par défaut : dossiers utilisateur localisés
+  (« Téléchargements ») et dossiers de modèles d'IA locaux s'ils existent
+  (`~/.ollama`, `~/.lmstudio`, `~/models`, `~/ia-lab`).
 - **Extension GNOME Shell** (`linux/gnome-extension/`) : mini-jauge, espace libre
   et badge des agents actifs dans la barre du haut, et menu déroulant graphique
   (anneau, courbe avec sessions d'agents, variations, agents, dossiers,

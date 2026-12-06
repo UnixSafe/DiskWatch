@@ -167,11 +167,7 @@ DEFAULT_CONFIG: dict = {
     "folderGrowthGo": 5,
     "historyRetentionDays": 60,
     "notificationsEnabled": True,
-    "watchedPaths": [
-        "~/Documents", "~/Downloads", "~/.cache", "~/.local/share",
-        "~/.config/Claude", "~/.claude", "~/.codex", "~/.gemini",
-        "~/.npm", "~/.cargo", "~/go", "/tmp",
-    ],
+    "watchedPaths": None,  # calculé par default_watched_paths()
     # Nettoyage automatique
     "cleanupEnabled": True,
     "cleanupIntervalHours": 24,
@@ -198,9 +194,30 @@ DEFAULT_CONFIG: dict = {
 }
 
 
+def _xdg_user_dir(kind: str, fallback: str) -> str:
+    """Dossier utilisateur localisé : « Téléchargements » sur un bureau français."""
+    try:
+        out = subprocess.run(["xdg-user-dir", kind], capture_output=True, text=True, timeout=5).stdout.strip()
+        if out and out != HOME:
+            return abbreviate(out)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return fallback
+
+
+def default_watched_paths() -> list[str]:
+    paths = [_xdg_user_dir("DOCUMENTS", "~/Documents"), _xdg_user_dir("DOWNLOAD", "~/Downloads"),
+             "~/.cache", "~/.local/share", "~/.config/Claude", "~/.claude", "~/.codex", "~/.gemini",
+             "~/.npm", "~/.cargo", "~/go", "/tmp"]
+    # Modèles d'IA locaux : des dizaines de Go qui arrivent d'un coup.
+    paths += [p for p in ("~/.ollama", "~/.lmstudio", "~/models", "~/ia-lab", "~/ai") if os.path.isdir(expand(p))]
+    return list(dict.fromkeys(paths))
+
+
 def load_config() -> dict:
     path = CONFIG_DIR / "config.json"
     cfg = json.loads(json.dumps(DEFAULT_CONFIG))
+    cfg["watchedPaths"] = default_watched_paths()
     try:
         saved = json.loads(path.read_text())
         for k, v in saved.items():
