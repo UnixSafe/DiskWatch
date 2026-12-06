@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=DiskWatch
+GenericName=Surveillance du disque
+Comment=Espace disque et ce que les agents IA (Claude Code, Codex…) laissent derrière eux
+Exec=@BIN@/diskwatch panel
+Icon=io.github.unixsafe.DiskWatch
+Terminal=false
+Categories=System;Monitor;
+Keywords=disque;disk;espace;agents;claude;codex;nettoyage;
+StartupNotify=true
+StartupWMClass=io.github.unixsafe.DiskWatch
