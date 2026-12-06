@@ -6,12 +6,13 @@
 
 <sub>[Français](README.md) · **English**</sub>
 
-**Disk space monitoring in the macOS menu bar.**
+**Disk space monitoring — macOS menu bar, Linux service.**
 
 <sub>Tracks what AI agents leave behind — builds, caches, virtual environments,
 temporary directories — and alerts you the moment a folder starts swelling.</sub>
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
+[![Linux](https://img.shields.io/badge/Linux-systemd-FCC624?logo=linux&logoColor=black)](linux/)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](https://swift.org)
 [![No dependencies](https://img.shields.io/badge/dependencies-none-2ea44f)](#architecture)
 [![MIT licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
@@ -106,6 +107,55 @@ open ~/Applications/DiskWatch.app
 `./build.sh /Applications` to install elsewhere, `./make-dmg.sh` to build the
 disk image. Requires macOS 14 or later and the Xcode command line tools for
 `swiftc`.
+
+### Linux
+
+The [`linux/`](linux/) folder holds a Python 3 port with no dependencies: a
+systemd user service and a `diskwatch` command. Same samples, same four alerts
+(through `notify-send`), same cleanup rules and safeguards — open files are read
+from `/proc` instead of `lsof`.
+
+On **GNOME**, an extension adds DiskWatch to the top bar: a mini gauge and free
+space, a badge counting active AI agents, and a **graphical drop-down menu** —
+capacity ring, 24 h / 7 d / 30 d chart with agent sessions as bands, deltas,
+agents grouped by project, folders, cleanup. GNOME loads new extensions at login:
+log out once after installing.
+
+<div align="center">
+<img src="docs/linux-menu.png" alt="DiskWatch menu in the GNOME top bar" width="400">
+</div>
+
+On other desktops (KDE…), a StatusNotifierItem icon offers a text menu.
+
+The menu's “monitor” button, or `diskwatch panel`, opens the full-screen
+**dashboard**: free space and six indicators (trend, 1 h / 24 h / 7 d deltas,
+active agents, last cleanup), a large 6 h to 30 day chart with hover readout and
+agent sessions as bands, active agents, folders, finished sessions, cleanup
+preview and run. GTK 4 and libadwaita.
+
+<div align="center">
+<img src="docs/linux-panel.png" alt="DiskWatch dashboard on Linux" width="900">
+</div>
+
+```bash
+./linux/install.sh          # ~/.local/bin/diskwatch + diskwatch.service
+diskwatch status            # volume, trend, active agents, folders
+diskwatch agents            # AI agent sessions, active and finished
+diskwatch clean --dry-run   # cleanup preview
+diskwatch scan              # measure watched folders now
+```
+
+It adds **AI agent tracking**: every 30 s it spots Claude Code, Codex, Gemini
+CLI, Aider, OpenCode, Cursor Agent, Goose… sessions (`agentSignatures`, editable),
+records their working directory, measures it at start and end, and follows the
+volume's free space during the session. A session that grew its project, or ate
+the disk, by more than `agentGrowthGo` (2 GB by default) triggers a notification;
+a rapid drop names the agents running at the time. Free space consumed is
+volume-wide: with several agents in parallel, it is shared between them.
+
+Settings in `~/.config/diskwatch/config.json` (reloaded live), data in
+`~/.local/share/diskwatch/` (`agents.jsonl` on top of the macOS files).
+`./linux/install.sh --uninstall` removes the service and the command.
 
 ## The panel
 

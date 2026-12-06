@@ -3,6 +3,35 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 et le versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [2.2-linux] — 2026-12-06
+
+### Ajouté
+
+- **Version Linux** dans `linux/` : portage en Python 3 sans dépendance, service
+  systemd utilisateur (`install.sh`) et commande `diskwatch`
+  (`status`, `agents`, `scan`, `clean [--dry-run] [--urgent]`, `config`).
+  Mêmes relevés, alertes, règles de nettoyage et garde-fous que la version macOS ;
+  notifications par `notify-send`, fichiers ouverts lus dans `/proc`.
+- **Suivi des sessions d'agents IA** (Linux) : Claude Code, Codex, Gemini CLI,
+  Aider, OpenCode, Cursor Agent, Goose… détectés toutes les 30 s ; mesure du
+  dossier de travail au début et à la fin, espace libre consommé pendant la
+  session, alerte au-delà de 2 Go, journal `agents.jsonl`.
+- **Icône dans la barre du haut** (Linux) : espace libre en clair, couleur selon
+  la gravité, menu avec agents actifs, dossiers, rapport, mesure et nettoyage.
+  StatusNotifierItem et Dbusmenu sur D-Bus, sans bibliothèque AppIndicator.
+- **Tableau de bord** (Linux, GTK 4 + libadwaita), ouvert en plein écran :
+  six indicateurs, grande courbe 6 h à 30 jours avec lecture au survol et
+  sessions d'agents en bandes, agents actifs, dossiers, historique des sessions,
+  aperçu du nettoyage dans la fenêtre. `diskwatch panel`.
+- Dossiers surveillés par défaut : dossiers utilisateur localisés
+  (« Téléchargements ») et dossiers de modèles d'IA locaux s'ils existent
+  (`~/.ollama`, `~/.lmstudio`, `~/models`, `~/ia-lab`).
+- **Extension GNOME Shell** (`linux/gnome-extension/`) : mini-jauge, espace libre
+  et badge des agents actifs dans la barre du haut, et menu déroulant graphique
+  (anneau, courbe avec sessions d'agents, variations, agents, dossiers,
+  nettoyage). Remplace l'icône AppIndicator sous GNOME, dont le menu ne peut
+  afficher que du texte et des icônes de 16 px.
+
 ## [2.2] — 2026-11-03
 
 Le disque est tombé à 26 Go libres : le cache de compilation Go pesait 37 Go et

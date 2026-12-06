@@ -6,13 +6,14 @@
 
 <sub>**Français** · [English](README.en.md)</sub>
 
-**Surveillance de l'espace disque dans la barre de menus macOS.**
+**Surveillance de l'espace disque — barre de menus macOS, service Linux.**
 
 <sub>Traque ce que les agents IA laissent derrière eux — builds, caches,
 environnements virtuels, dossiers temporaires — et alerte dès qu'un dossier
 se met à gonfler.</sub>
 
 [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-000000?logo=apple&logoColor=white)](https://www.apple.com/macos/)
+[![Linux](https://img.shields.io/badge/Linux-systemd-FCC624?logo=linux&logoColor=black)](linux/)
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](https://swift.org)
 [![Sans dépendance](https://img.shields.io/badge/d%C3%A9pendances-aucune-2ea44f)](#architecture)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
@@ -108,6 +109,59 @@ open ~/Applications/DiskWatch.app
 `./build.sh /Applications` pour installer ailleurs, `./make-dmg.sh` pour
 fabriquer l'image disque. Prérequis : macOS 14 ou plus récent, et les outils en
 ligne de commande de Xcode pour `swiftc`.
+
+### Linux
+
+Le dossier [`linux/`](linux/) contient un portage en Python 3, sans dépendance :
+un service systemd utilisateur et une commande `diskwatch`. Mêmes relevés,
+mêmes quatre alertes (via `notify-send`), mêmes règles de nettoyage et mêmes
+garde-fous — la liste des fichiers ouverts est lue dans `/proc` plutôt qu'avec
+`lsof`.
+
+Sous **GNOME**, une extension ajoute DiskWatch à la barre du haut : une mini-jauge
+et l'espace libre, un badge avec le nombre d'agents IA actifs, et un **menu
+déroulant graphique** — anneau de capacité, courbe 24 h / 7 j / 30 j avec les
+sessions d'agents en bandes, variations, agents regroupés par projet, dossiers,
+nettoyage. GNOME charge une nouvelle extension à l'ouverture de session :
+déconnectez-vous une fois après l'installation.
+
+<div align="center">
+<img src="docs/linux-menu.png" alt="Menu DiskWatch dans la barre du haut de GNOME" width="400">
+</div>
+
+Sur les autres bureaux (KDE…), une icône StatusNotifierItem offre un menu texte.
+
+Le bouton « moniteur » du menu, ou `diskwatch panel`, ouvre le **tableau de bord**
+en plein écran : espace libre et six indicateurs (tendance, variations 1 h / 24 h /
+7 j, agents actifs, dernier nettoyage), grande courbe 6 h à 30 jours avec lecture
+au survol et sessions d'agents en bandes, agents actifs, dossiers, historique des
+sessions terminées, aperçu et lancement du nettoyage. GTK 4 et libadwaita.
+
+<div align="center">
+<img src="docs/linux-panel.png" alt="Tableau de bord DiskWatch sous Linux" width="900">
+</div>
+
+```bash
+./linux/install.sh          # ~/.local/bin/diskwatch + service diskwatch.service
+diskwatch status            # volume, tendance, agents actifs, dossiers
+diskwatch agents            # sessions d'agents IA, actives et terminées
+diskwatch clean --dry-run   # aperçu du nettoyage
+diskwatch scan              # mesure immédiate des dossiers
+```
+
+Il ajoute le **suivi des agents IA** : toutes les 30 s, il repère les sessions
+de Claude Code, Codex, Gemini CLI, Aider, OpenCode, Cursor Agent, Goose… (liste
+`agentSignatures`, modifiable), note leur dossier de travail, mesure ce dossier
+au début et à la fin, et l'espace libre du volume pendant la session. Une
+session qui a fait grossir son projet, ou consommé le disque, de plus de
+`agentGrowthGo` (2 Go par défaut) déclenche une notification ; une chute rapide
+nomme les agents en cours. Les dossiers de travail des sessions actives
+s'ajoutent à la mesure des dossiers. L'espace consommé est celui du volume
+entier : avec plusieurs agents en parallèle, il se partage entre eux.
+
+Réglages dans `~/.config/diskwatch/config.json` (rechargés à chaud), données
+dans `~/.local/share/diskwatch/` (`agents.jsonl` en plus des fichiers macOS).
+`./linux/install.sh --uninstall` retire le service et la commande.
 
 ## Le panneau
 

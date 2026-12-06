@@ -1,0 +1,116 @@
+/* DiskWatch — menu de la barre du haut */
+
+.dw-panel-button { spacing: 6px; }
+.dw-panel-label { font-weight: 700; font-feature-settings: "tnum"; }
+.dw-panel-label.warning { color: #ffb067; }
+.dw-panel-label.critical { color: #ff7b7b; }
+.dw-panel-badge {
+  font-size: 8pt; font-weight: 800; color: #4ee3aa;
+  background-color: rgba(52, 211, 153, 0.18);
+  border-radius: 999px; padding: 0 6px; margin-left: 2px;
+}
+
+.dw-popup .popup-menu-content {
+  background-color: #14161c;
+  background-gradient-direction: vertical;
+  background-gradient-start: #1b1e27;
+  background-gradient-end: #111318;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 24px;
+  padding: 10px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+}
+
+.dw-root { width: 392px; spacing: 8px; color: #eef1f7; }
+
+.dw-card {
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 18px;
+  padding: 12px 16px;
+  spacing: 8px;
+}
+.dw-hero {
+  background-gradient-direction: horizontal;
+  background-gradient-start: rgba(76, 141, 255, 0.20);
+  background-gradient-end: rgba(255, 255, 255, 0.03);
+}
+.dw-hero.warning { background-gradient-start: rgba(255, 159, 67, 0.22); }
+.dw-hero.critical { background-gradient-start: rgba(255, 93, 93, 0.26); }
+
+.dw-eyebrow { font-size: 7.5pt; font-weight: 800; letter-spacing: 1.5px; color: rgba(238, 241, 247, 0.45); }
+.dw-big { font-size: 28pt; font-weight: 800; letter-spacing: -1px; color: #ffffff; }
+.dw-big-unit { font-size: 14pt; font-weight: 700; color: rgba(238, 241, 247, 0.55); padding-bottom: 6px; }
+.dw-sub { font-size: 9.5pt; color: rgba(238, 241, 247, 0.62); }
+.dw-dim { font-size: 8.5pt; color: rgba(238, 241, 247, 0.42); }
+.dw-strong { font-weight: 700; font-size: 9.5pt; }
+.dw-num { font-weight: 700; font-size: 9.5pt; font-feature-settings: "tnum"; }
+
+.dw-warn-line {
+  border-radius: 10px; padding: 4px 10px; font-weight: 700; font-size: 9pt;
+  background-color: rgba(255, 159, 67, 0.14); color: #ffb067;
+}
+.dw-warn-line.crit { background-color: rgba(255, 93, 93, 0.16); color: #ff8585; }
+
+.dw-pill {
+  border-radius: 999px; padding: 1px 8px; font-size: 8pt; font-weight: 800;
+  background-color: rgba(255, 255, 255, 0.07); color: rgba(238, 241, 247, 0.6);
+}
+.dw-pill.up { background-color: rgba(52, 211, 153, 0.16); color: #4ee3aa; }
+.dw-pill.down { background-color: rgba(255, 159, 67, 0.16); color: #ffb067; }
+.dw-pill.live { background-color: rgba(52, 211, 153, 0.14); color: #4ee3aa; }
+.dw-pill.none { background-color: transparent; color: rgba(238, 241, 247, 0.3); }
+
+.dw-seg { background-color: rgba(255, 255, 255, 0.06); border-radius: 999px; padding: 3px; spacing: 2px; }
+.dw-seg-btn {
+  border-radius: 999px; padding: 3px 12px; font-size: 8.5pt; font-weight: 700;
+  color: rgba(238, 241, 247, 0.55); background-color: transparent;
+}
+.dw-seg-btn:hover { color: #ffffff; background-color: rgba(255, 255, 255, 0.06); }
+.dw-seg-btn:checked {
+  color: #ffffff;
+  background-gradient-direction: horizontal;
+  background-gradient-start: #4c8dff;
+  background-gradient-end: #8b6bff;
+  box-shadow: 0 2px 10px rgba(76, 141, 255, 0.45);
+}
+
+.dw-tile {
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px; padding: 6px 10px; spacing: 1px;
+}
+.dw-tile-value { font-size: 11.5pt; font-weight: 800; font-feature-settings: "tnum"; }
+.dw-up { color: #4ee3aa; }
+.dw-down { color: #ffb067; }
+
+.dw-agent-row { spacing: 11px; padding: 3px 0; }
+.dw-avatar { width: 32px; height: 32px; border-radius: 10px; }
+.dw-avatar-label { font-weight: 900; font-size: 11pt; color: #14161b; }
+.dw-agent-name { font-weight: 800; font-size: 10pt; }
+
+.dw-folder-row { spacing: 4px; }
+
+.dw-actions { spacing: 8px; padding: 2px 2px 0 2px; }
+.dw-btn {
+  border-radius: 999px; padding: 6px 14px; font-weight: 700; font-size: 9.5pt;
+  color: #eef1f7; background-color: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.dw-btn:hover { background-color: rgba(255, 255, 255, 0.13); }
+.dw-btn:insensitive { color: rgba(238, 241, 247, 0.35); }
+.dw-btn-primary {
+  border-radius: 999px; padding: 6px 16px; font-weight: 800; font-size: 9.5pt; color: #ffffff;
+  background-gradient-direction: horizontal;
+  background-gradient-start: #4c8dff;
+  background-gradient-end: #8b6bff;
+  box-shadow: 0 3px 14px rgba(111, 125, 255, 0.45);
+}
+.dw-btn-primary:hover { background-gradient-start: #5d99ff; background-gradient-end: #9a7dff; }
+.dw-btn-primary:insensitive { color: rgba(255, 255, 255, 0.5); }
+.dw-icon-btn {
+  border-radius: 999px; padding: 6px; color: rgba(238, 241, 247, 0.8);
+  background-color: rgba(255, 255, 255, 0.06);
+}
+.dw-icon-btn:hover { background-color: rgba(255, 255, 255, 0.13); }
+.dw-icon-btn StIcon { icon-size: 14px; }
