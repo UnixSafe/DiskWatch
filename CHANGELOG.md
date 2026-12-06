@@ -19,6 +19,10 @@ et le versionnage [SemVer](https://semver.org/lang/fr/).
 - **Icône dans la barre du haut** (Linux) : espace libre en clair, couleur selon
   la gravité, menu avec agents actifs, dossiers, rapport, mesure et nettoyage.
   StatusNotifierItem et Dbusmenu sur D-Bus, sans bibliothèque AppIndicator.
+- **Tableau de bord graphique** (Linux, GTK 4 + libadwaita) : anneau, courbe
+  24 h / 7 j / 30 j avec bandes des sessions d'agents, tuiles de variation,
+  agents regroupés par projet, dossiers, nettoyage. Double-clic sur l'icône ou
+  `diskwatch panel`.
 
 ## [2.2] — 2026-11-03
 

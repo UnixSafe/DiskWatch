@@ -5,6 +5,9 @@ affiche les StatusNotifierItem — sous GNOME, via l'extension AppIndicator).
 Parle directement le protocole StatusNotifierItem sur D-Bus, avec Dbusmenu pour
 le menu : aucune bibliothèque AppIndicator n'est nécessaire. Lit les données du
 service `diskwatch` ; n'a aucun état propre.
+
+Clic : menu. Double-clic ou clic molette : tableau de bord graphique (GTK 4),
+aussi accessible par la première entrée du menu.
 """
 
 from __future__ import annotations
@@ -17,7 +20,9 @@ import time
 import gi
 
 gi.require_version("Dbusmenu", "0.4")
-from gi.repository import Dbusmenu, Gio, GLib  # noqa: E402
+gi.require_version("Gtk", "4.0")
+gi.require_version("Adw", "1")
+from gi.repository import Adw, Dbusmenu, Gio, GLib  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import diskwatch as dw  # noqa: E402
@@ -69,7 +74,9 @@ def severity(free: int, cfg: dict) -> str:
 
 
 class Tray:
-    def __init__(self) -> None:
+    def __init__(self, app) -> None:
+        self.app = app
+        self.panel = None
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         self.name = f"org.kde.StatusNotifierItem-{os.getpid()}-1"
         self.props = {
@@ -110,7 +117,7 @@ class Tray:
 
     def _call(self, _conn, _sender, _path, _iface, method, _params, invocation):
         if method in ("Activate", "SecondaryActivate"):
-            self.open_report()
+            GLib.idle_add(self.toggle_panel)
         invocation.return_value(None)
 
     def _emit(self, signal: str, params=None) -> None:
@@ -158,6 +165,13 @@ class Tray:
     def build_menu(self, cfg, store, t, used_ratio, live) -> None:
         root = Dbusmenu.Menuitem.new()
 
+        def first_item():
+            it = Dbusmenu.Menuitem.new()
+            it.property_set(Dbusmenu.MENUITEM_PROP_LABEL, "Ouvrir le tableau de bord")
+            it.property_set(Dbusmenu.MENUITEM_PROP_ICON_NAME, "utilities-system-monitor-symbolic")
+            it.connect("item-activated", lambda *_a: GLib.idle_add(self.show_panel))
+            root.child_append(it)
+
         def info(text: str, parent=root):
             it = Dbusmenu.Menuitem.new()
             it.property_set(Dbusmenu.MENUITEM_PROP_LABEL, text.replace("_", "__"))
@@ -185,6 +199,8 @@ class Tray:
             root.child_append(it)
             return it
 
+        first_item()
+        sep()
         info(f"{dw.size(t['free'])} libres sur {dw.size(t['total'])} — {dw.percent(used_ratio)} occupé")
         parts = []
         if t["d1h"] is not None:
@@ -249,6 +265,27 @@ class Tray:
         action("Masquer l'icône", self.quit)
         self.menu.set_root(root)
 
+    # Tableau de bord
+    def _ensure_panel(self):
+        if self.panel is None:
+            import diskwatch_panel
+            self.panel = diskwatch_panel.Panel(self.app, DISKWATCH)
+            self.panel.set_hide_on_close(True)
+        return self.panel
+
+    def show_panel(self) -> bool:
+        p = self._ensure_panel()
+        p.refresh()
+        p.present()
+        return False
+
+    def toggle_panel(self) -> bool:
+        if self.panel is not None and self.panel.get_visible():
+            self.panel.close()
+        else:
+            self.show_panel()
+        return False
+
     # Actions
     @staticmethod
     def xdg_open(target: str) -> None:
@@ -297,10 +334,30 @@ class Tray:
 
     def quit(self) -> None:
         subprocess.Popen(["systemctl", "--user", "stop", "diskwatch-tray.service"])
-        GLib.timeout_add_seconds(2, lambda: loop.quit())
+        GLib.timeout_add_seconds(2, lambda: self.app.quit())
+
+
+def main() -> int:
+    app = Adw.Application(application_id="io.github.unixsafe.DiskWatch",
+                          flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
+    state = {}
+
+    def startup(a):
+        a.hold()  # pas de fenêtre au démarrage : l'icône suffit
+        state["tray"] = Tray(a)
+
+    def activate(_a):
+        # Le premier « activate » est celui du démarrage : la session s'ouvre
+        # sans fenêtre, sauf demande explicite (--panel). Les suivants viennent
+        # d'un second lancement (« diskwatch panel ») : on montre le panneau.
+        if state.get("booted") or "--panel" in sys.argv:
+            state["tray"].show_panel()
+        state["booted"] = True
+
+    app.connect("startup", startup)
+    app.connect("activate", activate)
+    return app.run([])
 
 
 if __name__ == "__main__":
-    loop = GLib.MainLoop()
-    Tray()
-    loop.run()
+    sys.exit(main())

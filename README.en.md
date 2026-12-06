@@ -118,6 +118,16 @@ orange then red below the thresholds, and opens a menu: trend, active AI agents,
 folders, report, scan, cleanup preview and run. It uses the StatusNotifierItem
 protocol (KDE, and GNOME with the AppIndicator extension, on by default in Ubuntu).
 
+**Double-click** the icon (or middle-click, or “Ouvrir le tableau de bord” in the
+menu, or `diskwatch panel`) to open the dashboard: capacity ring, 24 h / 7 d /
+30 d chart with agent sessions as bands underneath, deltas, active agents grouped
+by project, folders with proportion bars, cleanup preview and run. GTK 4 and
+libadwaita.
+
+<div align="center">
+<img src="docs/linux-panel.png" alt="DiskWatch dashboard on Linux" width="400">
+</div>
+
 ```bash
 ./linux/install.sh          # ~/.local/bin/diskwatch + diskwatch.service
 diskwatch status            # volume, trend, active agents, folders

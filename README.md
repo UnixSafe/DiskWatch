@@ -122,6 +122,16 @@ actifs, dossiers, rapport, mesure, aperçu et lancement du nettoyage. Elle suit 
 protocole StatusNotifierItem (KDE, et GNOME avec l'extension AppIndicator, active
 par défaut sur Ubuntu).
 
+Un **double-clic** sur l'icône (ou un clic molette, ou « Ouvrir le tableau de
+bord » dans le menu, ou `diskwatch panel`) ouvre le tableau de bord : anneau de
+capacité, courbe 24 h / 7 j / 30 j avec les sessions d'agents en bandes dessous,
+variations, agents actifs regroupés par projet, dossiers avec filet de
+proportion, aperçu et lancement du nettoyage. GTK 4 et libadwaita.
+
+<div align="center">
+<img src="docs/linux-panel.png" alt="Tableau de bord DiskWatch sous Linux" width="400">
+</div>
+
 ```bash
 ./linux/install.sh          # ~/.local/bin/diskwatch + service diskwatch.service
 diskwatch status            # volume, tendance, agents actifs, dossiers

@@ -10,6 +10,7 @@ Bibliothèque standard seulement. Notifications via `notify-send`.
 
     diskwatch daemon                    boucle de surveillance (service systemd)
     diskwatch status                    rapport texte
+    diskwatch panel                     tableau de bord graphique
     diskwatch agents [--all]            sessions d'agents actives et récentes
     diskwatch scan                      mesure immédiate des dossiers surveillés
     diskwatch clean [--dry-run] [--urgent]
@@ -1440,6 +1441,11 @@ def cmd_clean(args) -> int:
     return 1 if r.status == "aborted" else 0
 
 
+def cmd_panel(_args) -> int:
+    tray = os.path.join(os.path.dirname(os.path.realpath(__file__)), "diskwatch-tray.py")
+    return subprocess.call([sys.executable, tray, "--panel"])
+
+
 def cmd_config(args) -> int:
     load_config()
     p = CONFIG_DIR / "config.json"
@@ -1465,7 +1471,7 @@ def main(argv: list[str]) -> int:
         cmd = "clean"
     table = {"daemon": lambda a: Daemon().run() or 0, "status": cmd_status, "agents": cmd_agents,
              "scan": cmd_scan, "clean": cmd_clean, "config": cmd_config,
-             "version": lambda a: print(VERSION) or 0}
+             "panel": cmd_panel, "version": lambda a: print(VERSION) or 0}
     if cmd not in table:
         print(f"Commande inconnue : {cmd}\n{__doc__}", file=sys.stderr)
         return 2

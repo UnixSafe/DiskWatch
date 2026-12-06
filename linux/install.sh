@@ -26,6 +26,7 @@ echo "▸ Installation de la commande…"
 mkdir -p "$BIN" "$LIB" "$UNIT_DIR"
 install -m 755 "$SRC/diskwatch.py" "$LIB/diskwatch.py"
 install -m 755 "$SRC/diskwatch-tray.py" "$LIB/diskwatch-tray.py"
+install -m 644 "$SRC/diskwatch_panel.py" "$LIB/diskwatch_panel.py"
 ln -sf "$LIB/diskwatch.py" "$BIN/diskwatch"
 
 echo "▸ Service systemd utilisateur…"
@@ -36,7 +37,7 @@ systemctl --user restart diskwatch.service
 
 # Icône de la barre du haut : il faut un bureau qui affiche les StatusNotifierItem
 # (KDE, ou GNOME avec l'extension AppIndicator) et la bibliothèque Dbusmenu.
-if python3 -c "import gi; gi.require_version('Dbusmenu','0.4')" 2>/dev/null; then
+if python3 -c "import gi, cairo; gi.require_version('Dbusmenu','0.4'); gi.require_version('Gtk','4.0'); gi.require_version('Adw','1')" 2>/dev/null; then
   echo "▸ Icône de la barre du haut…"
   sed "s|@LIB@|$LIB|g" "$SRC/diskwatch-tray.service" > "$UNIT_DIR/diskwatch-tray.service"
   systemctl --user daemon-reload
@@ -47,7 +48,8 @@ if python3 -c "import gi; gi.require_version('Dbusmenu','0.4')" 2>/dev/null; the
     echo "⚠ GNOME n'affiche l'icône qu'avec l'extension AppIndicator (paquet gnome-shell-extension-appindicator)."
   fi
 else
-  echo "⚠ Icône de la barre non installée : il manque gir1.2-dbusmenu-glib-0.4 (sudo apt install gir1.2-dbusmenu-glib-0.4)."
+  echo "⚠ Icône et tableau de bord non installés : il manque des paquets."
+  echo "  sudo apt install gir1.2-dbusmenu-glib-0.4 gir1.2-gtk-4.0 gir1.2-adw-1 python3-cairo"
 fi
 
 sleep 1
