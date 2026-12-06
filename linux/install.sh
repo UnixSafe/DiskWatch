@@ -9,12 +9,15 @@ SRC="$(cd "$(dirname "$0")" && pwd)"
 BIN="$HOME/.local/bin"
 LIB="$HOME/.local/lib/diskwatch"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
+APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+ICONS="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/256x256/apps"
 
 if [ "${1:-}" = "--uninstall" ]; then
   gnome-extensions disable diskwatch@unixsafe.github.io 2>/dev/null || true
   rm -rf "${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/diskwatch@unixsafe.github.io"
   systemctl --user disable --now diskwatch-tray.service diskwatch.service 2>/dev/null || true
-  rm -f "$UNIT_DIR/diskwatch.service" "$UNIT_DIR/diskwatch-tray.service" "$BIN/diskwatch"
+  rm -f "$UNIT_DIR/diskwatch.service" "$UNIT_DIR/diskwatch-tray.service" "$BIN/diskwatch" \
+        "$APPS/io.github.unixsafe.DiskWatch.desktop" "$ICONS/io.github.unixsafe.DiskWatch.png"
   rm -rf "$LIB"
   systemctl --user daemon-reload
   echo "DiskWatch désinstallé. Données conservées dans ~/.local/share/diskwatch et ~/.config/diskwatch."
@@ -47,6 +50,12 @@ GUI_OK=0
 python3 -c "import gi, cairo; gi.require_version('Gtk','4.0'); gi.require_version('Adw','1')" 2>/dev/null && GUI_OK=1
 if [ "$GUI_OK" = 1 ]; then
   install -m 644 "$SRC/diskwatch_panel.py" "$LIB/diskwatch_panel.py"
+  echo "▸ Entrée dans le menu des applications…"
+  mkdir -p "$APPS" "$ICONS"
+  install -m 644 "$SRC/../docs/icon.png" "$ICONS/io.github.unixsafe.DiskWatch.png"
+  sed "s|@BIN@|$BIN|g" "$SRC/io.github.unixsafe.DiskWatch.desktop" > "$APPS/io.github.unixsafe.DiskWatch.desktop"
+  update-desktop-database "$APPS" 2>/dev/null || true
+  gtk-update-icon-cache -q -t "${ICONS%/256x256/apps}" 2>/dev/null || true
 fi
 
 if [ "${XDG_CURRENT_DESKTOP:-}" != "${XDG_CURRENT_DESKTOP/GNOME/}" ] && command -v gnome-extensions >/dev/null; then
