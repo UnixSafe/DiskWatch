@@ -113,13 +113,22 @@ disk image. Requires macOS 14 or later and the Xcode command line tools for
 The [`linux/`](linux/) folder holds a Python 3 port with no dependencies: a
 systemd user service and a `diskwatch` command. Same samples, same four alerts
 (through `notify-send`), same cleanup rules and safeguards — open files are read
-from `/proc` instead of `lsof`. A **top bar icon** shows free space, turns
-orange then red below the thresholds, and opens a menu: trend, active AI agents,
-folders, report, scan, cleanup preview and run. It uses the StatusNotifierItem
-protocol (KDE, and GNOME with the AppIndicator extension, on by default in Ubuntu).
+from `/proc` instead of `lsof`.
 
-**Double-click** the icon (or middle-click, or “Ouvrir le tableau de bord” in the
-menu, or `diskwatch panel`) to open the dashboard: capacity ring, 24 h / 7 d /
+On **GNOME**, an extension adds DiskWatch to the top bar: a mini gauge and free
+space, a badge counting active AI agents, and a **graphical drop-down menu** —
+capacity ring, 24 h / 7 d / 30 d chart with agent sessions as bands, deltas,
+agents grouped by project, folders, cleanup. GNOME loads new extensions at login:
+log out once after installing.
+
+<div align="center">
+<img src="docs/linux-menu.png" alt="DiskWatch menu in the GNOME top bar" width="400">
+</div>
+
+On other desktops (KDE…), a StatusNotifierItem icon offers a text menu.
+
+The menu's “monitor” button, or `diskwatch panel`, also opens the large dashboard
+in a window: capacity ring, 24 h / 7 d /
 30 d chart with agent sessions as bands underneath, deltas, active agents grouped
 by project, folders with proportion bars, cleanup preview and run. GTK 4 and
 libadwaita.

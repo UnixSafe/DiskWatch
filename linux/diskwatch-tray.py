@@ -341,16 +341,27 @@ def main() -> int:
     app = Adw.Application(application_id="io.github.unixsafe.DiskWatch",
                           flags=Gio.ApplicationFlags.DEFAULT_FLAGS)
     state = {}
+    panel_only = "--panel" in sys.argv
 
     def startup(a):
+        if panel_only:
+            # Tableau de bord seul (extension GNOME, ou icône absente) : pas
+            # d'icône de barre, et l'application s'arrête quand on le ferme.
+            import diskwatch_panel
+            state["panel"] = diskwatch_panel.Panel(a, DISKWATCH)
+            return
         a.hold()  # pas de fenêtre au démarrage : l'icône suffit
         state["tray"] = Tray(a)
 
     def activate(_a):
+        if panel_only and "panel" in state:
+            state["panel"].refresh()
+            state["panel"].present()
+            return
         # Le premier « activate » est celui du démarrage : la session s'ouvre
-        # sans fenêtre, sauf demande explicite (--panel). Les suivants viennent
-        # d'un second lancement (« diskwatch panel ») : on montre le panneau.
-        if state.get("booted") or "--panel" in sys.argv:
+        # sans fenêtre. Les suivants viennent d'un second lancement
+        # (« diskwatch panel ») : on montre le panneau.
+        if state.get("booted"):
             state["tray"].show_panel()
         state["booted"] = True
 

@@ -116,14 +116,23 @@ Le dossier [`linux/`](linux/) contient un portage en Python 3, sans dépendance 
 un service systemd utilisateur et une commande `diskwatch`. Mêmes relevés,
 mêmes quatre alertes (via `notify-send`), mêmes règles de nettoyage et mêmes
 garde-fous — la liste des fichiers ouverts est lue dans `/proc` plutôt qu'avec
-`lsof`. Une **icône dans la barre du haut** affiche l'espace libre, passe à
-l'orange puis au rouge sous les seuils, et ouvre un menu : tendance, agents IA
-actifs, dossiers, rapport, mesure, aperçu et lancement du nettoyage. Elle suit le
-protocole StatusNotifierItem (KDE, et GNOME avec l'extension AppIndicator, active
-par défaut sur Ubuntu).
+`lsof`.
 
-Un **double-clic** sur l'icône (ou un clic molette, ou « Ouvrir le tableau de
-bord » dans le menu, ou `diskwatch panel`) ouvre le tableau de bord : anneau de
+Sous **GNOME**, une extension ajoute DiskWatch à la barre du haut : une mini-jauge
+et l'espace libre, un badge avec le nombre d'agents IA actifs, et un **menu
+déroulant graphique** — anneau de capacité, courbe 24 h / 7 j / 30 j avec les
+sessions d'agents en bandes, variations, agents regroupés par projet, dossiers,
+nettoyage. GNOME charge une nouvelle extension à l'ouverture de session :
+déconnectez-vous une fois après l'installation.
+
+<div align="center">
+<img src="docs/linux-menu.png" alt="Menu DiskWatch dans la barre du haut de GNOME" width="400">
+</div>
+
+Sur les autres bureaux (KDE…), une icône StatusNotifierItem offre un menu texte.
+
+Le bouton « moniteur » du menu, ou `diskwatch panel`, ouvre en plus le grand
+tableau de bord dans une fenêtre : anneau de
 capacité, courbe 24 h / 7 j / 30 j avec les sessions d'agents en bandes dessous,
 variations, agents actifs regroupés par projet, dossiers avec filet de
 proportion, aperçu et lancement du nettoyage. GTK 4 et libadwaita.

@@ -23,6 +23,11 @@ et le versionnage [SemVer](https://semver.org/lang/fr/).
   24 h / 7 j / 30 j avec bandes des sessions d'agents, tuiles de variation,
   agents regroupés par projet, dossiers, nettoyage. Double-clic sur l'icône ou
   `diskwatch panel`.
+- **Extension GNOME Shell** (`linux/gnome-extension/`) : mini-jauge, espace libre
+  et badge des agents actifs dans la barre du haut, et menu déroulant graphique
+  (anneau, courbe avec sessions d'agents, variations, agents, dossiers,
+  nettoyage). Remplace l'icône AppIndicator sous GNOME, dont le menu ne peut
+  afficher que du texte et des icônes de 16 px.
 
 ## [2.2] — 2026-11-03
 
