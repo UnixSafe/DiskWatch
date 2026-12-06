@@ -16,6 +16,9 @@ et le versionnage [SemVer](https://semver.org/lang/fr/).
   Aider, OpenCode, Cursor Agent, Goose… détectés toutes les 30 s ; mesure du
   dossier de travail au début et à la fin, espace libre consommé pendant la
   session, alerte au-delà de 2 Go, journal `agents.jsonl`.
+- **Icône dans la barre du haut** (Linux) : espace libre en clair, couleur selon
+  la gravité, menu avec agents actifs, dossiers, rapport, mesure et nettoyage.
+  StatusNotifierItem et Dbusmenu sur D-Bus, sans bibliothèque AppIndicator.
 
 ## [2.2] — 2026-11-03
 

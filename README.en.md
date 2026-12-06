@@ -113,7 +113,10 @@ disk image. Requires macOS 14 or later and the Xcode command line tools for
 The [`linux/`](linux/) folder holds a Python 3 port with no dependencies: a
 systemd user service and a `diskwatch` command. Same samples, same four alerts
 (through `notify-send`), same cleanup rules and safeguards — open files are read
-from `/proc` instead of `lsof`. No menu bar icon: reports go to the terminal.
+from `/proc` instead of `lsof`. A **top bar icon** shows free space, turns
+orange then red below the thresholds, and opens a menu: trend, active AI agents,
+folders, report, scan, cleanup preview and run. It uses the StatusNotifierItem
+protocol (KDE, and GNOME with the AppIndicator extension, on by default in Ubuntu).
 
 ```bash
 ./linux/install.sh          # ~/.local/bin/diskwatch + diskwatch.service

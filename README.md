@@ -116,7 +116,11 @@ Le dossier [`linux/`](linux/) contient un portage en Python 3, sans dépendance 
 un service systemd utilisateur et une commande `diskwatch`. Mêmes relevés,
 mêmes quatre alertes (via `notify-send`), mêmes règles de nettoyage et mêmes
 garde-fous — la liste des fichiers ouverts est lue dans `/proc` plutôt qu'avec
-`lsof`. Pas d'icône de barre : le rapport passe par le terminal.
+`lsof`. Une **icône dans la barre du haut** affiche l'espace libre, passe à
+l'orange puis au rouge sous les seuils, et ouvre un menu : tendance, agents IA
+actifs, dossiers, rapport, mesure, aperçu et lancement du nettoyage. Elle suit le
+protocole StatusNotifierItem (KDE, et GNOME avec l'extension AppIndicator, active
+par défaut sur Ubuntu).
 
 ```bash
 ./linux/install.sh          # ~/.local/bin/diskwatch + service diskwatch.service
