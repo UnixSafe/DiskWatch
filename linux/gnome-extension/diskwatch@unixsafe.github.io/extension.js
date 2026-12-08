@@ -72,7 +72,7 @@ const age = t => {
     const d = Math.floor(s / 86400);
     return d === 1 ? 'hier' : `il y a ${d} jours`;
 };
-const abbreviate = p => p === HOME || p?.startsWith(`${HOME}/`) ? `~${p.slice(HOME.length)}` : p ?? '';
+const abbreviate = p => p === 'docker' ? 'Docker' : p === HOME || p?.startsWith(`${HOME}/`) ? `~${p.slice(HOME.length)}` : p ?? '';
 const expand = p => p.startsWith('~') ? HOME + p.slice(1) : p;
 const hhmm = t => {
     const d = new Date(t * 1000);

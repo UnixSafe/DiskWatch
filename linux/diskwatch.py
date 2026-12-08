@@ -126,6 +126,8 @@ def expand(p: str) -> str:
 
 
 def abbreviate(p: str) -> str:
+    if p == "docker":
+        return "Docker (images, conteneurs, cache)"
     return "~" + p[len(HOME):] if p == HOME or p.startswith(HOME + "/") else p
 
 
@@ -211,6 +213,11 @@ def default_watched_paths() -> list[str]:
              "~/.npm", "~/.cargo", "~/go", "/tmp"]
     # Modèles d'IA locaux : des dizaines de Go qui arrivent d'un coup.
     paths += [p for p in ("~/.ollama", "~/.lmstudio", "~/models", "~/ia-lab", "~/ai") if os.path.isdir(expand(p))]
+    # Outils de dev installés dans le home, et Docker (images de CI, cache de build).
+    paths += [p for p in ("~/.local/lib", "~/.local/opt", "~/.nuget", "~/.dotnet", "~/snap", "~/.var/app")
+              if os.path.isdir(expand(p))]
+    if shutil.which("docker") and os.path.isdir("/var/lib/docker"):
+        paths.append(DOCKER)
     return list(dict.fromkeys(paths))
 
 
@@ -344,8 +351,40 @@ def time_to_full(t: dict) -> float | None:
 # ──────────────────────────────────────────────────────── Mesure des dossiers ──
 
 
+DOCKER = "docker"  # entrée spéciale de watchedPaths : images, conteneurs, volumes, cache de build
+_UNITS = {"B": 1, "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12}
+
+
+def measure_docker(timeout: float | None = 60) -> int | None:
+    """/var/lib/docker n'est lisible que par root : on demande sa taille au démon Docker."""
+    if not shutil.which("docker"):
+        return None
+    try:
+        out = subprocess.run(["docker", "system", "df", "--format", "{{json .}}"],
+                             capture_output=True, text=True, timeout=timeout)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
+    if out.returncode != 0:
+        return None
+    total = 0
+    for line in out.stdout.splitlines():
+        try:
+            size = json.loads(line)["Size"].strip().upper()
+        except (ValueError, KeyError, AttributeError):
+            continue
+        num = size.rstrip("BKMGT")
+        unit = size[len(num):] or "B"
+        try:
+            total += int(float(num) * _UNITS.get(unit, 1))
+        except ValueError:
+            continue
+    return total
+
+
 def measure(path: str, timeout: float | None = None) -> int | None:
     """`du -skx` en basse priorité : -x ne franchit pas les points de montage."""
+    if path == DOCKER:
+        return measure_docker(timeout or 60)
     if not os.path.exists(path):
         return None
     try:
