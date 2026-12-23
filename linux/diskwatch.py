@@ -13,12 +13,16 @@ Bibliothèque standard seulement. Notifications via `notify-send`.
     diskwatch panel                     tableau de bord graphique
     diskwatch agents [--all]            sessions d'agents actives et récentes
     diskwatch scan                      mesure immédiate des dossiers surveillés
-    diskwatch clean [--dry-run] [--urgent]
+    diskwatch clean [--dry-run] [--urgent] [--json]
     diskwatch config [--path]           affiche les réglages (ou leur chemin)
 """
 
 from __future__ import annotations
 
+import re
+import http.client
+import socket
+from urllib.parse import urlencode
 import fcntl
 import fnmatch
 import json
@@ -138,6 +142,11 @@ def stamp(t: float | None = None) -> str:
 # ─────────────────────────────────────────────────────────────── Réglages ──
 
 CLEANUP_RULES = {
+    "dockerBuild": ("Cache de construction Docker", False),
+    "dockerImages": ("Images Docker sans étiquette", False),
+    "pythonCache": ("Téléchargements Python", False),
+    "jsCache": ("Caches npm, pnpm et Yarn", False),
+    "playwright": ("Navigateurs Playwright orphelins", False),
     "caches": ("Caches de compilation", True),
     "temp": ("Restes temporaires", True),
     "codeIndex": ("Index de code orphelins", True),
@@ -174,6 +183,10 @@ DEFAULT_CONFIG: dict = {
     "cleanupEnabled": True,
     "cleanupIntervalHours": 24,
     "cleanupMinAgeHours": 24,
+    "dockerBuildDays": 7,
+    "dockerImageDays": 30,
+    "downloadCacheDays": 14,
+    "playwrightDays": 30,
     "cleanOnLowSpace": True,
     "cleanupRules": {k: v[1] for k, v in CLEANUP_RULES.items()},
     "cleanupCachePaths": ["~/.cache/go-build", "~/.cache/staticcheck"],
@@ -711,6 +724,193 @@ class ProjectResolver:
         return "unknown" if unknown else "absent"
 
 
+class LocalDocker(http.client.HTTPConnection):
+    """Le moteur local uniquement, même si DOCKER_HOST désigne une autre machine."""
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect("/var/run/docker.sock")
+
+
+def docker_request(path, filters=None):
+    method = "GET"
+    if filters is not None:
+        method = "POST"
+        path += "?" + urlencode({"filters": json.dumps(filters)})
+    conn = LocalDocker("localhost", timeout=120)
+    try:
+        conn.request(method, "/v1.48/" + path)
+        response = conn.getresponse()
+        data = json.load(response)
+        if response.status != 200:
+            raise OSError(data.get("message", response.reason))
+        return data
+    finally:
+        conn.close()
+
+
+def cache_days(cfg, key):
+    value = cfg.get(key)
+    if type(value) is not int or not 1 <= value <= 3650:
+        raise ValueError(f"{key} doit être un nombre entier de jours (1 à 3650)")
+    return value
+
+
+def docker_cleanup(cfg, rep, cancelled):
+    if not os.path.exists("/var/run/docker.sock"):
+        return
+    try:
+        stats = docker_request("system/df?type=build-cache&type=image")
+        for rule, key, endpoint in (
+            ("dockerBuild", "dockerBuildDays", "build/prune"),
+            ("dockerImages", "dockerImageDays", "images/prune"),
+        ):
+            if cancelled.is_set() or not cfg["cleanupRules"].get(rule):
+                continue
+            days = cache_days(cfg, key)
+            cutoff = time.time() - days * 86400
+            filters = {"until": [f"{days * 24}h"]}
+            if rule == "dockerBuild":
+                candidates = [
+                    entry["Size"] for entry in stats.get("BuildCache") or []
+                    if not entry["InUse"] and not entry["Shared"]
+                    and entry["Type"] not in ("internal", "frontend")
+                    and datetime.fromisoformat(entry.get("LastUsedAt") or entry["CreatedAt"]).timestamp() < cutoff
+                ]
+            else:
+                filters["dangling"] = ["true"]
+                candidates = [
+                    max(0, image["Size"] - image["SharedSize"])
+                    for image in stats.get("Images") or []
+                    if not image["RepoTags"] and image["Containers"] == 0
+                    and image["Created"] < cutoff and image["SharedSize"] >= 0
+                ]
+            if not candidates or cancelled.is_set():
+                continue
+            if rep.dry_run:
+                amount, count = sum(candidates), len(candidates)
+            else:
+                # Le moteur revérifie les références au moment du nettoyage.
+                result = docker_request(endpoint, filters)
+                amount = result["SpaceReclaimed"]
+                count = len(result.get("CachesDeleted" if rule == "dockerBuild" else "ImagesDeleted") or [])
+            if amount or count:
+                rep.add(CLEANUP_RULES[rule][0], rule, amount, max(1, count))
+    except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, AttributeError, OverflowError) as exc:
+        rep.error(f"Docker : {exc}")
+
+
+# Uniquement des données de téléchargement régénérables. Les archives uv,
+# le store pnpm et les environnements peuvent être liés aux projets.
+DOWNLOADS = {
+    "pythonCache": [".cache/pip/http", ".cache/pip/http-v2", ".cache/pip/wheels",
+                    ".cache/uv/simple-v[0-9]*"],
+    "jsCache": [".npm/_cacache/content-v2", ".npm/_logs", ".cache/pnpm/metadata*",
+                ".cache/yarn/v6"],
+}
+
+
+def cache_tool_active(rule):
+    tools = {
+        "pythonCache": ("pip", "uv", "uvx", "poetry", "pipenv"),
+        "jsCache": ("npm", "npx", "yarn", "pnpm", "corepack"),
+        "playwright": ("playwright", "npm", "npx", "pnpm", "yarn"),
+    }
+    for pid in own_pids():
+        try:
+            args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")[:5]
+        except FileNotFoundError:
+            continue
+        for arg in args:
+            name = os.path.basename(os.fsdecode(arg))
+            command = name.split(" ", 1)[0].removesuffix(".js").removesuffix("-cli")
+            if command in tools[rule] or (rule == "pythonCache" and re.fullmatch(r"pip[0-9.]+", command)):
+                return True
+    return False
+
+
+def cache_busy(root, opened):
+    return root.is_symlink() or root.resolve() != root or root.is_mount() or is_open(str(root), opened)
+
+
+def clean_downloads(rule, cutoff, opened, rep, cancelled):
+    for pattern in DOWNLOADS[rule]:
+        for root in Path(HOME).glob(pattern):
+            if not root.is_dir() or cache_busy(root, opened):
+                rep.keep(str(root), rule, "open")
+                continue
+            amount = count = 0
+            for directory, dirs, files, fd in os.fwalk(root, follow_symlinks=False):
+                if cancelled.is_set():
+                    return
+                if directory != str(root) and os.path.ismount(directory):
+                    dirs.clear()
+                    continue
+                if ".git" in dirs + files or "pyvenv.cfg" in files or "pyproject.toml" in files:
+                    dirs.clear()
+                    continue
+                for name in files:
+                    if root.name == "v6":
+                        if name != ".yarn-tarball.tgz":
+                            continue
+                    elif name.startswith(".") or name.endswith((".lock", ".partial")):
+                        continue
+                    try:
+                        info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                        if (not stat.S_ISREG(info.st_mode) or info.st_uid != UID or info.st_nlink != 1
+                                or max(info.st_mtime, info.st_atime, info.st_ctime) >= cutoff):
+                            continue
+                        if not rep.dry_run:
+                            os.unlink(name, dir_fd=fd)
+                        amount += _alloc(info)
+                        count += 1
+                    except FileNotFoundError:
+                        continue
+                    except OSError as exc:
+                        rep.error(f"{directory}/{name} : {exc}")
+            if count:
+                rep.add(str(root), rule, amount, count)
+
+
+def playwright_cleanup(cutoff, opened, rep, cancelled):
+    root = Path(HOME) / ".cache/ms-playwright"
+    if not root.is_dir() or cache_busy(root, opened):
+        return
+    # Une installation sans registre exploitable est conservée intégralement.
+    revisions = set()
+    if not (root / ".links").is_dir():
+        rep.keep(str(root), "playwright", "unverifiable")
+        return
+    for link in (root / ".links").iterdir():
+        package = Path(link.read_text().strip())
+        if not package.is_absolute():
+            raise ValueError("chemin Playwright invalide")
+        try:
+            package.stat()
+        except FileNotFoundError:
+            continue
+        manifest = json.loads((package / "browsers.json").read_text())
+        for browser in manifest["browsers"]:
+            revisions.add(str(browser["revision"]))
+            revisions.update(map(str, browser.get("revisionOverrides", {}).values()))
+    if not revisions:
+        rep.keep(str(root), "playwright", "unverifiable")
+        return
+    for folder in root.iterdir():
+        if cancelled.is_set():
+            return
+        engine, _, revision = folder.name.rpartition("-")
+        if (engine not in ("chromium", "chromium_headless_shell", "firefox", "webkit", "ffmpeg")
+                or not revision.isdigit() or revision in revisions or cache_busy(folder, opened)
+                or not (folder / "INSTALLATION_COMPLETE").is_file()):
+            continue
+        if any((folder / marker).exists() for marker in (".git", "pyvenv.cfg", "package.json")):
+            continue
+        state = _inspect(str(folder), cutoff)
+        if state[0] == "idle" and (rep.dry_run or _remove(str(folder), rep) == "removed"):
+            rep.add(str(folder), "playwright", state[1])
+
+
 class Cleaner:
     def __init__(self) -> None:
         self.cancelled = threading.Event()
@@ -740,10 +940,29 @@ class Cleaner:
             return finish("aborted")
 
         min_age_s, cache_age_s = min_age * 3600, rep.cache_age_h * 3600
+        if "dockerBuild" in rules or "dockerImages" in rules:
+            docker_cleanup(cfg, rep, self.cancelled)
+            opened = open_paths()
+            if opened is None:
+                rep.error("Impossible de vérifier les fichiers ouverts après Docker")
+                return finish("cancelled")
         for rule in rules:
             if self.cancelled.is_set():
                 break
-            if rule == "caches":
+            if rule in DOWNLOADS or rule == "playwright":
+                try:
+                    if cache_tool_active(rule):
+                        rep.keep(CLEANUP_RULES[rule][0], rule, "active")
+                        continue
+                    if rule == "playwright":
+                        cutoff = started - cache_days(cfg, "playwrightDays") * 86400
+                        playwright_cleanup(cutoff, opened, rep, self.cancelled)
+                    else:
+                        cutoff = started - cache_days(cfg, "downloadCacheDays") * 86400
+                        clean_downloads(rule, cutoff, opened, rep, self.cancelled)
+                except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError) as exc:
+                    rep.error(f"{CLEANUP_RULES[rule][0]} : {exc}")
+            elif rule == "caches":
                 self._caches(cfg, rep, opened, started - cache_age_s)
             elif rule == "temp":
                 self._temp(cfg, rep, opened, started - min_age_s)
@@ -757,7 +976,7 @@ class Cleaner:
     def _caches(self, cfg, rep: Report, opened, cutoff) -> None:
         for raw in cfg["cleanupCachePaths"]:
             p = os.path.normpath(expand(raw))
-            if not is_safe_cache_root(p):
+            if not is_safe_cache_root(p) or os.path.realpath(p) != p:
                 rep.error(f"Cache ignoré, trop large ou hors du dossier personnel : {raw}")
                 continue
             if not os.path.isdir(p):
@@ -775,7 +994,7 @@ class Cleaner:
                         st = os.lstat(f)
                     except OSError:
                         continue
-                    if not stat.S_ISREG(st.st_mode) or st.st_mtime >= cutoff:
+                    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1 or st.st_mtime >= cutoff:
                         continue
                     if f in opened:
                         kept_open += 1
@@ -819,6 +1038,10 @@ class Cleaner:
                 if os.lstat(path).st_uid != UID:
                     continue  # /tmp est partagé : ce qui n'est pas à nous n'est pas à nettoyer
             except OSError:
+                continue
+            if any(os.path.lexists(os.path.join(path, marker)) for marker in
+                   (".git", "pyvenv.cfg", "package.json", "go.mod", "pyproject.toml", "Cargo.toml")):
+                rep.keep(path, "temp", "projectActive")
                 continue
             if is_open(path, opened):
                 rep.keep(path, "temp", "open")
@@ -940,7 +1163,9 @@ def cleanup_text(r: Report, cfg: dict) -> str:
            "Mode : aperçu, rien n'est supprimé" if r.dry_run else "Mode : passage réel"]
     a = (f"{r.min_age_h} h, caches {r.cache_age_h} h (urgence)"
          if r.urgent and r.cache_age_h != r.min_age_h else f"{r.min_age_h} h")
-    out.append(f"Âge minimal : {a}")
+    out.append(f"Compilation et temporaires : {a}")
+    out.append(f"Docker : cache {cfg['dockerBuildDays']} j, images sans étiquette {cfg['dockerImageDays']} j"
+               f" · Téléchargements {cfg['downloadCacheDays']} j · Playwright {cfg['playwrightDays']} j")
     active = [CLEANUP_RULES[k][0] for k in CLEANUP_RULES if cfg["cleanupRules"].get(k)]
     out.append("Règles : " + (", ".join(active) or "aucune"))
     if r.free_before is not None:
@@ -1479,9 +1704,9 @@ def cmd_scan(_args) -> int:
 
 
 def cmd_clean(args) -> int:
-    bad = [a for a in args if a not in ("--dry-run", "--urgent")]
+    bad = [a for a in args if a not in ("--dry-run", "--urgent", "--json")]
     if bad:
-        print(f"Argument inconnu : {bad[0]}\nUsage : diskwatch clean [--dry-run] [--urgent]", file=sys.stderr)
+        print(f"Argument inconnu : {bad[0]}\nUsage : diskwatch clean [--dry-run] [--urgent] [--json]", file=sys.stderr)
         return 2
     store, cfg = Store(), load_config()
     dry = "--dry-run" in args
@@ -1493,13 +1718,19 @@ def cmd_clean(args) -> int:
         return 1
     if not dry and r.status != "aborted":
         store.append_line(store.cleanups, r.record())
-    print(cleanup_text(r, cfg))
+    if "--json" in args:
+        print(json.dumps({"total": nbytes(r.total), "errors": len(r.errors),
+                          "categories": [f"{label} · {nbytes(r.by_rule.get(k, 0))}"
+                                         for k, (label, _) in CLEANUP_RULES.items() if cfg["cleanupRules"].get(k)]}))
+    else:
+        print(cleanup_text(r, cfg))
     return 1 if r.status == "aborted" else 0
 
 
 def cmd_panel(_args) -> int:
     tray = os.path.join(os.path.dirname(os.path.realpath(__file__)), "diskwatch-tray.py")
-    return subprocess.call([sys.executable, tray, "--panel"])
+    # Remplace ce processus au lieu d'attendre à côté : un interpréteur de moins en mémoire.
+    os.execv(sys.executable, [sys.executable, tray, "--panel"])
 
 
 def cmd_config(args) -> int:

@@ -3,6 +3,23 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/)
 et le versionnage [SemVer](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Ajouté
+
+- **Nettoyage Docker et téléchargements** (Linux) : cache de construction, images
+  sans étiquette, caches pip, uv, npm, pnpm et Yarn, navigateurs Playwright
+  orphelins. Règles désactivées par défaut, chacune avec son âge minimal.
+- **Aperçu du nettoyage** dans le menu GNOME, et option `clean --json`.
+
+### Corrigé
+
+- **Fuite de mémoire du tableau de bord** (Linux) : la courbe était recréée à
+  chaque rafraîchissement sans que l'ancienne ni son image soient libérées, soit
+  environ 2 Mo toutes les 30 s et plus de 13 Go en deux jours. Elle est maintenant
+  créée une seule fois. La fenêtre masquée ne se redessine plus, et
+  `diskwatch panel` ne garde plus un second processus Python.
+
 ## [2.2-linux] — 2026-12-06
 
 ### Ajouté

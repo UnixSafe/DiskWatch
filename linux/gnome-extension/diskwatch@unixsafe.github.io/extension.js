@@ -505,6 +505,7 @@ class DiskWatchIndicator extends PanelMenu.Button {
         this.menu.box.add_child(this._root);
         this.menu.connect('open-state-changed', (_m, open) => {
             if (open) this._rebuild();
+            else this._preview = null;
         });
 
         this._updatePanel();
@@ -550,6 +551,15 @@ class DiskWatchIndicator extends PanelMenu.Button {
         this._root.add_child(this._agentsCard(d));
         const f = this._foldersCard(d);
         if (f) this._root.add_child(f);
+        if (this._preview) {
+            const card = vbox('dw-card');
+            card.add_child(lbl(`ESTIMATION · ${this._preview.total}`, 'dw-eyebrow'));
+            for (const line of this._preview.categories)
+                card.add_child(lbl(line, 'dw-sub'));
+            if (this._preview.errors)
+                card.add_child(lbl('Estimation partielle · voir le tableau de bord', 'dw-dim'));
+            this._root.add_child(card);
+        }
         this._root.add_child(this._actions(d));
     }
 
@@ -705,6 +715,7 @@ class DiskWatchIndicator extends PanelMenu.Button {
         const row = hbox('dw-actions');
         const lc = d.lastCleanup;
         const status = this._busy === 'clean' ? 'Nettoyage en cours…'
+            : this._busy === 'preview' ? 'Estimation…'
             : this._busy === 'scan' ? 'Mesure en cours…'
                 : lc ? `Nettoyé ${age(lc.t)} · ${lc.freed ? `${nbytes(lc.freed)} libérés` : 'rien à nettoyer'}`
                     : 'Jamais nettoyé';
@@ -727,9 +738,21 @@ class DiskWatchIndicator extends PanelMenu.Button {
             Gio.AppInfo.launch_default_for_uri(`file://${CONFIG}`, null);
         });
         row.add_child(settings);
+        const preview = new St.Button({label: this._preview ? 'Fermer' : 'Aperçu',
+            style_class: 'dw-btn-primary', can_focus: true, reactive: this._busy === null,
+            y_align: Clutter.ActorAlign.CENTER});
+        preview.connect('clicked', () => {
+            if (this._preview) {
+                this._preview = null;
+                this._rebuild();
+            } else {
+                this._run('preview', ['clean', '--dry-run', '--json']);
+            }
+        });
+        row.add_child(preview);
         const clean = new St.Button({label: 'Nettoyer', style_class: 'dw-btn-primary', can_focus: true,
             reactive: this._busy === null, y_align: Clutter.ActorAlign.CENTER});
-        clean.connect('clicked', () => this._run('clean', ['clean']));
+        clean.connect('clicked', () => this._run('clean', ['clean', '--json']));
         row.add_child(clean);
         return row;
     }
@@ -760,10 +783,17 @@ class DiskWatchIndicator extends PanelMenu.Button {
                 [, out] = p.communicate_utf8_finish(res);
             } catch {}
             this._busy = null;
-            if (kind === 'clean') {
-                const total = (out ?? '').split('\n').find(l => l.trim().startsWith('Total')) ?? '';
-                const freed = total.replace('Total', '').trim() || '?';
-                Main.notify('DiskWatch — nettoyage terminé', `${freed} libérés.`);
+            if (kind === 'clean' || kind === 'preview') {
+                this._preview = null;
+                try {
+                    const report = JSON.parse(out);
+                    if (kind === 'preview')
+                        this._preview = report;
+                    else
+                        Main.notify('DiskWatch', `${report.total} libérés · ${report.errors} erreur(s)`);
+                } catch {
+                    Main.notify('DiskWatch', out?.trim() || 'Opération impossible');
+                }
             }
             if (this.menu.isOpen) this._rebuild();
         });

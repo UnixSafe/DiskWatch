@@ -260,6 +260,9 @@ class CairoView(Gtk.Widget):
         self._key = None
         self._tex = None
         if hover:
+            # Le contrôleur et la vue se référencent mutuellement à travers GTK :
+            # Python ne peut pas libérer ce cycle. Une vue avec survol doit donc
+            # être créée une seule fois et réutilisée, jamais recréée.
             motion = Gtk.EventControllerMotion()
             motion.connect("motion", self._on_motion)
             motion.connect("leave", self._on_leave)
@@ -632,6 +635,8 @@ class Panel(Adw.ApplicationWindow):
         self.window_hours = 24
         self.busy: str | None = None
         self.preview = None
+        self.stale = False
+        self.chart = CairoView(draw_chart(self), min_h=440, hexpand=True, vexpand=True, hover=True)
 
         Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.FORCE_DARK)
         provider = Gtk.CssProvider()
@@ -674,6 +679,7 @@ class Panel(Adw.ApplicationWindow):
         self.set_content(view)
         self.maximize()
         self.refresh()
+        self.connect("notify::suspended", self._on_suspended)
         GLib.timeout_add_seconds(30, self._tick)
 
     # Utilitaires
@@ -693,9 +699,17 @@ class Panel(Adw.ApplicationWindow):
         return False
 
     def _tick(self) -> bool:
-        if self.get_visible() and not self.busy:
+        if self.busy or not self.get_visible():
+            return True
+        if self.is_suspended():  # réduite, masquée ou écran verrouillé : rien à dessiner
+            self.stale = True
+        else:
             self.refresh()
         return True
+
+    def _on_suspended(self, *_a) -> None:
+        if self.stale and not self.is_suspended() and not self.busy:
+            self.refresh()
 
     def refresh(self) -> None:
         try:
@@ -703,6 +717,7 @@ class Panel(Adw.ApplicationWindow):
         except Exception as e:  # données illisibles : on garde l'affichage précédent
             print(f"tableau de bord : {e}", file=sys.stderr, flush=True)
             return
+        self.stale = False
         adj = self.scroller.get_vadjustment()
         scroll = adj.get_value()
         while (child := self.root.get_first_child()) is not None:
@@ -805,7 +820,9 @@ class Panel(Adw.ApplicationWindow):
         c.append(card_header("Espace libre", seg))
         c.append(label("Survolez la courbe pour lire une valeur ; les bandes montrent quand chaque agent IA tournait.",
                        ("dw-dim",)))
-        self.chart = CairoView(draw_chart(self), min_h=440, hexpand=True, vexpand=True, hover=True)
+        if (old := self.chart.get_parent()) is not None:
+            old.remove(self.chart)
+        self.chart.redraw()
         c.append(self.chart)
         return c
 
@@ -958,12 +975,17 @@ class Panel(Adw.ApplicationWindow):
                                f"{len(r.kept)} gardé{'s' if len(r.kept) > 1 else ''}", ("dw-dim",),
                                valign=Gtk.Align.CENTER))
             c.append(total)
-            for p, _rule, b, _n in r.items[:6]:
+            for rule, (title, _) in dw.CLEANUP_RULES.items():
+                if not cfg["cleanupRules"].get(rule):
+                    continue
+                amount = r.by_rule.get(rule, 0)
                 row = Gtk.Box(spacing=8)
-                row.append(label(dw.abbreviate(p), ellipsize=True, hexpand=True))
-                row.append(label(dw.nbytes(b), ("dw-num",), xalign=1))
+                row.append(label(title, ellipsize=True, hexpand=True))
+                row.append(label(dw.nbytes(amount), ("dw-num",), xalign=1))
                 c.append(row)
-            if not r.items:
+            for error in r.errors[:3]:
+                c.append(label(error, ("dw-dim",), wrap=True))
+            if not r.items and not r.errors:
                 c.append(label("Rien à supprimer : tout est récent ou en cours d'utilisation.", ("dw-dim",), wrap=True))
         else:
             c.append(label("DERNIERS PASSAGES", ("dw-eyebrow",)))
