@@ -1,0 +1,8 @@
+{
+  "uuid": "diskwatch@unixsafe.github.io",
+  "name": "DiskWatch",
+  "description": "Espace disque et sessions d'agents IA (Claude Code, Codex, Gemini…) dans la barre du haut : jauge, courbe, agents actifs, dossiers et nettoyage. Données fournies par le service diskwatch.",
+  "shell-version": ["45", "46", "47", "48", "49", "50"],
+  "url": "https://github.com/UnixSafe/DiskWatch",
+  "version-name": "2.2"
+}

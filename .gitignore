@@ -7,3 +7,7 @@
 Resources/icon-1024.png
 Resources/DiskWatch.icns
 Resources/*.iconset/
+
+# Python
+__pycache__/
+*.pyc

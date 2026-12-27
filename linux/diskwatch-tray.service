@@ -1,0 +1,13 @@
+[Unit]
+Description=DiskWatch — icône dans la barre du haut
+PartOf=graphical-session.target
+After=graphical-session.target diskwatch.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u @LIB@/diskwatch-tray.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=graphical-session.target
